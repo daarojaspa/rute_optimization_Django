@@ -16,8 +16,8 @@ happens offline or once per process, never per request.
 | Tank | 50 gal, starts **full** (that initial fuel is not billed) |
 | Efficiency | 10 mpg |
 | Minimum in tank | 1 gal, never empty |
-| Detour reserve | `offset_mi × detour_legs × safety_factor / mpg` (10 mi × 2 × 1.5 / 10 = 3 gal) |
-| Usable range | `(tank − reserve − minimum) × mpg` → **460 mi** between fill-ups with the defaults |
+| Detour reserve | `max_detour_mi × detour_legs × safety_factor / mpg`, with `max_detour_mi` = half the search-box width (6.875 mi × 2 × 1.5 / 10 = 2.0625 gal) |
+| Usable range | `(tank − reserve − minimum) × mpg` → **469.375 mi** between fill-ups with the defaults |
 
 Detour miles are covered by the reserve and are excluded from consumption and from fuel billed.
 
