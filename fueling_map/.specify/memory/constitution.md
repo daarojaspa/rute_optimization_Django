@@ -1,6 +1,11 @@
 <!--
 Sync Impact Report
-Version change: 1.0.0 → 2.0.0
+Version change: 2.0.0 → 3.0.0
+Modified principles: Principle II, "Reserve and range" — the reserve is no longer computed per
+  station from its detour distance. It is now a single fixed value derived from the search
+  corridor: half the search-box width (6.875 mi with today's parameters, never hard-coded; it
+  follows the box width). Human decision, 2026-10-07, during specs/003-fuel-stop-planner
+  planning. Example recomputed below. The terminal-leg wording is unchanged by this amendment.
 Modified principles: Security & Development Workflow — the 300-changed-line cap is redefined
   from a per-PR limit to a per-commit limit, resolving TODO(PR_SIZE_CONFLICT) below. A PR may
   now bundle several commits for one feature; each commit still states one logical change and
@@ -52,11 +57,15 @@ Rationale: this makes modules 3–5 unit-testable in milliseconds without a data
 matters when tuning a greedy algorithm. See `ARCHITECTURE.md`.
 
 ### II. Correctness Guarantees (NON-NEGOTIABLE)
-- **Reserve and range.** `reserve_gal = offset_mi × detour_legs × safety_factor / mpg`;
-  `unusable_gal = reserve_gal + minimum_gal`; `usable_range = (tank_gal − unusable_gal) × mpg`.
-  Example: offset 10 mi, 2 detour legs, safety 1.5 → reserve 3 gal; with the 1 gal minimum,
-  4 gal are never available, so the maximum distance between fill-ups is 460 miles.
-- **Detour fuel.** Detour miles are covered by the reserve and are excluded from consumption
+- **Reserve and range.** The reserve is fixed, not per station. `max_detour_mi` is half the
+  search-box width (the farthest a candidate station can sit from the route; derived from the
+  box parameters, never hard-coded): `reserve_gal = max_detour_mi × detour_legs × safety_factor
+  / mpg`; `unusable_gal = reserve_gal + minimum_gal`;
+  `usable_range = (tank_gal − unusable_gal) × mpg`.
+  Example: max detour 6.875 mi, 2 detour legs, safety 1.5 → reserve 2.0625 gal; with the 1 gal
+  minimum, 3.0625 gal are never available, so the maximum distance between fill-ups is
+  469.375 miles.
+- **Detour fuel.** Detour miles (at most `max_detour_mi`) are covered by the reserve and are excluded from consumption
   and from fuel purchased.
 - **Fuel policy.** Look-ahead: at each station buy only enough fuel to reach the nearest
   cheaper station within usable range. If none is in range, fill to capacity and drive to the
@@ -155,4 +164,4 @@ verify compliance; violations are fixed or explicitly justified and approved by 
 Complexity beyond the simplest viable design MUST be justified in the plan. `CLAUDE.md` is the
 runtime guidance file and MUST NOT contradict this document.
 
-**Version**: 2.0.0 | **Ratified**: 2026-09-26 | **Last Amended**: 2026-10-02
+**Version**: 3.0.0 | **Ratified**: 2026-09-26 | **Last Amended**: 2026-10-07
