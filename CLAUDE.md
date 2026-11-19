@@ -26,7 +26,7 @@ These require explicit user consent, sandboxing, or OS permission gates (e.g. Wi
 
 ### Reviewability
 - One logical change per PR. The single biggest reviewability lever. A PR does one thing — no drive-by refactors mixed with a feature, no "and also fixed formatting" noise. If a diff mixes a rename with logic changes, the logic hides in the noise. (Judgment, but you can enforce a weaker checkable version: no PR touches both `src/` logic and mass-reformatting in the same commit.)
-- Conventional commit messages. Enforce a format: `type(scope): summary`, body explains why not what (the diff already shows what). This is checkable and makes history reviewable months later. Ties into your Rule 2 dependency-justification habit.
-- PR description template. Require every PR to answer: what changed, why, how it was tested, and what design alternative was rejected (this is where your "design it twice" output lands). A reviewer who reads that before the diff reviews 3x faster.
+- Conventional commit messages. Enforce a format: `type(scope): summary`, body explains why not what (the diff already shows what). This is checkable and makes history reviewable months later. 
+- PR description template. Require every PR to answer: what changed, why, how it was tested, and what design alternative was rejected (this is where your "design it twice" output lands). 
 - Green CI is a precondition for review, not an outcome of it. Lint + format + tests pass before a human looks. Don't spend human attention on things `ruff` and `pytest` catch. You have the CI (Rule 3); this just states the ordering.
 - Tests are readable as spec. Test names state the behavior (`test_missing_file_raises_ConfigNotFound`), so a reviewer reads the test file first to understand intent, then checks the implementation against it. This makes the test suite the review entry point.
