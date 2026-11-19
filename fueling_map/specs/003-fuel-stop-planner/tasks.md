@@ -31,7 +31,7 @@ description: "Task list for the fuel-stop planner"
 
 **Purpose**: The station type and the one database read that every story depends on.
 
-- [ ] T005 Define the frozen dataclass `Station` (`opis_id, name, city, state, lat, lon, price`) in `routing/planner.py` with its interface comment; no Django import
+- [ ] T005 Define the frozen dataclass `Station` (`opis_id, name, city, state, lat, lon, price`) in the new leaf module `routing/station.py` with its interface comment; no Django import and no import from `corridor.py` or `planner.py` (both import it, so this avoids a circular import)
 - [ ] T006 Add `load_stations()` to `api/repo.py` returning `Station` rows from the `default` database, ordered by `opis_id`
 - [ ] T007 Add a once-per-process memoized `get_stations(loader)` (same check-lock-check pattern as `routing/city_index.py`, plus a `reset_stations()` for tests) in `routing/planner.py`; an empty table raises `StationsDataMissing` (added in T002)
 - [ ] T008 [P] Write `tests/integration/test_api_repo.py` additions: `test_load_stations_returns_all_rows_as_station_values`, `test_load_stations_with_empty_table_yields_nothing`
@@ -112,10 +112,13 @@ description: "Task list for the fuel-stop planner"
 - [ ] T022 [P] [US1] `tests/unit/routing/test_planner_oracle.py`: `test_planner_total_equals_exhaustive_search_on_random_small_instances` (seeded random instances, brute-force oracle enumerating feasible stop subsets with optimal buy amounts; a mismatch is reported to the human, not patched around)
 - [ ] T023 [P] [US1] `tests/integration/test_route_endpoint.py`: `test_long_trip_returns_stops_stop_count_and_total_cost`, `test_total_cost_equals_sum_of_stop_costs`, `test_short_trip_returns_zero_stops_and_zero_total`, `test_route_over_10000_miles_returns_422_route_too_long`, `test_no_station_near_route_returns_422_with_nearest_distance`, `test_gap_beyond_range_returns_422_trip_infeasible`, `test_planner_never_calls_osrm_more_than_once`
 - [ ] T024 [P] [US1] `tests/unit/test_pipeline.py`: `test_trip_longer_than_usable_range_but_under_500_miles_is_planned`, `test_trip_exactly_at_usable_range_needs_no_stop_and_costs_zero` (FR-016)
+- [ ] T034 [P] [US1] `tests/unit/routing/test_planner.py`: strategy tests (FR-012): `test_default_strategy_is_nearest_cheaper_else_fill_and_go_to_cheapest`, `test_a_different_strategy_changes_the_stops_without_changing_the_planner_flow`, `test_strategy_chooses_next_stop_and_gallons_to_buy`
+- [ ] T036 [P] [US1] `tests/integration/test_route_endpoint.py` and `tests/unit/test_pipeline.py`: 480-mile regression (spec 002 used a 500-mile threshold): `test_480_mile_trip_is_planned_not_short_circuited`, `test_480_mile_trip_with_no_station_near_route_returns_422_no_stations_near_route`
 - [ ] T025 [P] [US1] `tests/unit/routing/test_planner_performance.py`: `test_cross_country_plan_with_5000_stations_finishes_within_2_seconds` (synthetic 3000-mile route of several hundred points, no network; the one test that reads a real clock, so mark it `@pytest.mark.slow`; SC-004)
 
 ### Implementation for User Story 1
 
+- [ ] T035 [US1] In `routing/planner.py`, add the small strategy interface (a `Protocol` with `next_stop` and `miles_to_buy`, the two decisions `v2.py` hard-codes) and the default nearest-cheaper implementation; the planner takes a `strategy` argument defaulting to it, so the public `plan_fuel_stops` call does not change; T026 uses it
 - [ ] T026 [US1] In `routing/planner.py`, add the private greedy planner (from `v2.py`, corrected): reachability by `USABLE_RANGE_MI` with `bisect`, nearest-cheaper vs fill-and-go-to-cheapest, detour miles excluded from consumption and purchases, candidates not re-sorted, an internal destination marker priced at the cheapest candidate within `USABLE_RANGE_MI` of the destination (never billed), terminal-leg refuel at the final station overriding the look-ahead, raising `TripInfeasible`
 - [ ] T027 [US1] In `routing/planner.py`, add the public `plan_fuel_stops(route, start_coord, finish_coord, stations) -> tuple[list[ReceiptRow], Decimal]` calling profile, candidates, planner and `build_receipt`; interface comment first
 - [ ] T028 [US1] In `routing/pipeline.py`, adapt the `Planner` seam type to the receipt rows; `_plan_stops` otherwise unchanged and replace `_SHORT_TRIP_MAX_MILES = 500` with `USABLE_RANGE_MI` from `routing/params.py` (FR-016); update any existing test in `tests/unit/test_pipeline.py` that hard-codes 500
@@ -127,7 +130,7 @@ description: "Task list for the fuel-stop planner"
 
 ## Phase 7: Polish (PR 9)
 
-- [ ] T030 [P] Update `README.md` and `ARCHITECTURE.md` with the planner flow and the module layout actually built
+- [ ] T030 [P] Update `README.md` and `ARCHITECTURE.md` with the planner flow and the module layout actually built, and replace the 500-mile short-trip wording with the usable range in `specs/002-route-orchestrator/spec.md` and its `contracts/` (T028 changes the threshold)
 - [ ] T031 [P] Ensure `ruff check`, `ruff format --check` and `mypy` are green over `routing/`, `api/`, `tests/`
 - [ ] T032 Run quickstart section 1, then section 2 manually against live OSRM (human-run, per feature 002 practice)
 - [ ] T033 Terminal-leg reading is human-confirmed (2026-10-07); remove TODO(TERMINAL_LEG) from the constitution's Sync Impact Report by a PATCH amendment (v3.0.1) once the human approves
@@ -139,6 +142,7 @@ description: "Task list for the fuel-stop planner"
 - Phase 1 then Phase 2 first; T005 is needed by everything that uses `Station`.
 - US3 (T012) before US2 (T016, T017), which consumes the profile.
 - US4 (T019) and US2 are independent of each other; both must finish before US1's T027.
+- T035 (strategy) before T026; T034 and T036 are written first with the other US1 tests.
 - US1 T026 depends on the candidate shape (T017) and the receipt input; T027 to T029 are sequential.
 - Polish last.
 

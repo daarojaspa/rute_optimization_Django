@@ -16,7 +16,7 @@ Rule: raw haversine sums are scaled by `official / summed` (spec FR-001/002).
 
 | Field | Meaning |
 |-------|---------|
-| station | the `Station` value (opis_id, name, city, state, lat, lon, price), a frozen dataclass defined in `routing/planner.py` so `routing/` never imports `stations/` |
+| station | the `Station` value (opis_id, name, city, state, lat, lon, price), a frozen dataclass defined in the leaf module `routing/station.py` (imported by both `corridor.py` and `planner.py`, so there is no circular import, and `routing/` never imports `stations/`) |
 | offset | miles along the route, exact (shown to 2 decimals) |
 | detour | sideways miles from the route, exact (shown to 2 decimals), at most `MAX_DETOUR_MI` |
 | price | USD per gallon, exact (shown to 2 decimals) |

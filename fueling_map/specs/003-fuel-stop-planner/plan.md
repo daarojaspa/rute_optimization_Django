@@ -69,7 +69,8 @@ specs/003-fuel-stop-planner/
 
 ```text
 routing/
-├── planner.py        # NEW  public plan_fuel_stops(); greedy plan; Purchase/Candidate types
+├── station.py        # NEW  frozen Station value (leaf module: no routing imports)
+├── planner.py        # NEW  public plan_fuel_stops(); greedy plan; strategy interface; Purchase/Candidate types
 ├── corridor.py       # NEW  phase 0 (cumulative miles) + phase 1 (boxes, offset, detour, dedupe)
 ├── pricing.py        # NEW  Decimal receipt rows and total (phase 4)
 ├── errors.py         # EDIT RouteTooLong, NoStationsNearRoute, TripInfeasible (422); StationsDataMissing (503)
