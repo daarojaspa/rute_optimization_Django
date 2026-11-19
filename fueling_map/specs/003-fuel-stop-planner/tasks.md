@@ -32,9 +32,9 @@ description: "Task list for the fuel-stop planner"
 **Purpose**: The station type and the one database read that every story depends on.
 
 - [X] T005 Define the frozen dataclass `Station` (`opis_id, name, city, state, lat, lon, price`) in the new leaf module `routing/station.py` with its interface comment; no Django import and no import from `corridor.py` or `planner.py` (both import it, so this avoids a circular import)
-- [ ] T006 Add `load_stations()` to `api/repo.py` returning `Station` rows from the `default` database, ordered by `opis_id`
+- [X] T006 Add `load_stations()` to `api/repo.py` returning `Station` rows from the `default` database, ordered by `opis_id`
 - [X] T007 Add a once-per-process memoized `get_stations(loader)` (same check-lock-check pattern as `routing/city_index.py`, plus a `reset_stations()` for tests) in `routing/planner.py`; an empty table raises `StationsDataMissing` (added in T002)
-- [ ] T008 [P] Write `tests/integration/test_api_repo.py` additions: `test_load_stations_returns_all_rows_as_station_values`, `test_load_stations_with_empty_table_yields_nothing`
+- [X] T008 [P] Write `tests/integration/test_api_repo.py` additions: `test_load_stations_returns_all_rows_as_station_values`, `test_load_stations_with_empty_table_yields_nothing`
 - [X] T009 [P] Write `tests/unit/routing/test_stations_cache.py`: `test_get_stations_builds_once_per_process`, `test_empty_station_table_raises_stations_data_missing`
 - [ ] T010 [P] Write `tests/unit/routing/test_purity.py`: `test_routing_package_imports_no_django` (parse every `routing/*.py` with `ast` and fail on any `django` import; FR-015, Principle I)
 
