@@ -50,11 +50,11 @@ description: "Task list for the fuel-stop planner"
 
 ### Tests for User Story 3 (write first)
 
-- [ ] T011 [P] [US3] `tests/unit/routing/test_corridor.py`: `test_first_point_is_at_mile_zero`, `test_cumulative_miles_never_decrease`, `test_last_point_equals_official_total_miles`, `test_scaling_ratio_applied_to_every_point`, `test_east_west_leg_at_40_north_uses_great_circle_distance`, `test_two_point_route_gives_two_entries`, `test_zero_length_geometry_leaves_distances_zero_without_dividing_by_zero`
+- [X] T011 [P] [US3] `tests/unit/routing/test_corridor.py`: `test_first_point_is_at_mile_zero`, `test_cumulative_miles_never_decrease`, `test_last_point_equals_official_total_miles`, `test_scaling_ratio_applied_to_every_point`, `test_east_west_leg_at_40_north_uses_great_circle_distance`, `test_two_point_route_gives_two_entries`, `test_zero_length_geometry_leaves_distances_zero_without_dividing_by_zero`
 
 ### Implementation for User Story 3
 
-- [ ] T012 [US3] In `routing/corridor.py`, add the private `_haversine_miles(a, b)` (R = 3958.8) and `_build_profile(route)` returning the `RouteProfile` of data-model.md (points, cumulative, total_miles), scaling by `official / summed`; interface comments first
+- [X] T012 [US3] In `routing/corridor.py`, add the private `_haversine_miles(a, b)` (R = 3958.8) and `_build_profile(route)` returning the `RouteProfile` of data-model.md (points, cumulative, total_miles), scaling by `official / summed`; interface comments first
 
 **Checkpoint**: US3 tests pass.
 
