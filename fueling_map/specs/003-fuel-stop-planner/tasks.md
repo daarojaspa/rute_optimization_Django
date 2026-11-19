@@ -36,7 +36,7 @@ description: "Task list for the fuel-stop planner"
 - [X] T007 Add a once-per-process memoized `get_stations(loader)` (same check-lock-check pattern as `routing/city_index.py`, plus a `reset_stations()` for tests) in `routing/planner.py`; an empty table raises `StationsDataMissing` (added in T002)
 - [X] T008 [P] Write `tests/integration/test_api_repo.py` additions: `test_load_stations_returns_all_rows_as_station_values`, `test_load_stations_with_empty_table_yields_nothing`
 - [X] T009 [P] Write `tests/unit/routing/test_stations_cache.py`: `test_get_stations_builds_once_per_process`, `test_empty_station_table_raises_stations_data_missing`
-- [ ] T010 [P] Write `tests/unit/routing/test_purity.py`: `test_routing_package_imports_no_django` (parse every `routing/*.py` with `ast` and fail on any `django` import; FR-015, Principle I)
+- [X] T010 [P] Write `tests/unit/routing/test_purity.py`: `test_routing_package_imports_no_django` (parse every `routing/*.py` with `ast` and fail on any `django` import; FR-015, Principle I)
 
 **Checkpoint**: stations load once, cached, without `routing/` importing Django.
 
