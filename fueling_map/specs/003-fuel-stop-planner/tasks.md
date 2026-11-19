@@ -20,9 +20,9 @@ description: "Task list for the fuel-stop planner"
 
 ## Phase 1: Setup (PR 1: shared parameters and errors)
 
-- [ ] T001 Create `routing/params.py` with the trip constants from data-model.md (`TANK_GAL=50, MPG=10, MIN_GAL=1, SAFETY=1.5, DETOUR_LEGS=2, BOX_SPACING_MI=50, BOX_LENGTH_FACTOR=1.1, BOX_WIDTH_FACTOR=0.25, MAX_BOXES=200`) and the derived values `MAX_DETOUR_MI`, `RESERVE_GAL`, `USABLE_RANGE_MI` computed from them, never as literals; each with a unit/range comment
+- [X] T001 Create `routing/params.py` with the trip constants from data-model.md (`TANK_GAL=50, MPG=10, MIN_GAL=1, SAFETY=1.5, DETOUR_LEGS=2, BOX_SPACING_MI=50, BOX_LENGTH_FACTOR=1.1, BOX_WIDTH_FACTOR=0.25, MAX_BOXES=200`) and the derived values `MAX_DETOUR_MI`, `RESERVE_GAL`, `USABLE_RANGE_MI` computed from them, never as literals; each with a unit/range comment
 - [ ] T002 [P] Add `RouteTooLong` (`route_too_long`; `total_miles`, `max_miles`), `NoStationsNearRoute` (`no_stations_near_route`; `nearest_station_miles`) and `TripInfeasible` (`trip_infeasible`; `gap_after_mile`), all `status = 422`, plus `StationsDataMissing` (`stations_data_missing`, `status = 503`, mirroring `CitiesDataMissing`), to `routing/errors.py`
-- [ ] T003 [P] Write `tests/unit/routing/test_params.py`: `test_max_detour_is_half_the_box_width`, `test_usable_range_is_469_375_with_default_parameters`, `test_changing_box_width_factor_changes_reserve_and_range`
+- [X] T003 [P] Write `tests/unit/routing/test_params.py`: `test_max_detour_is_half_the_box_width`, `test_usable_range_is_469_375_with_default_parameters`, `test_changing_box_width_factor_changes_reserve_and_range`
 - [ ] T004 [P] Write `tests/unit/routing/test_errors.py`: `test_route_too_long_is_a_422_route_error`, `test_no_stations_near_route_carries_nearest_distance`, `test_trip_infeasible_carries_the_gap_mile`, `test_stations_data_missing_is_a_503_route_error`
 
 ---
