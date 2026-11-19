@@ -39,7 +39,7 @@
 
 ## D7. Terminal leg
 
-- **Decision**: The constitution's rule stands: at the final stop the vehicle refuels the tank and that fuel is charged. The destination has no price, so this plan reads "final stop" as the last fuel station before the destination: fill to capacity there, charged at that station's price.
+- **Decision**: The constitution's rule stands: at the final stop the vehicle refuels the tank and that fuel is charged. The destination has no price, so this plan defines "final stop" as follows (human decision, 2026-11-19): The final stop is the station with the lowest price among those within usable range of the destination (ties broken by lower route mile, then lower detour, then lower OPIS ID); the tank is filled to capacity there and charged at that station's price.
 - **Destination price (human-confirmed 2026-10-07)**: `v2.py` gave the destination price 0.0, so it always looked cheapest to the nearest-cheaper rule. Once the candidates are known, the destination gets an artificial price equal to the cheapest candidate within `USABLE_RANGE_MI` of it. It is internal and never billed. At the final stop (the one from which the destination is reachable) the search is overridden: fill the tank, charged at that station's real price.
 - **Assumption to confirm**: "near the end" means within usable range of the destination.
 

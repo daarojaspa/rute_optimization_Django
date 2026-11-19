@@ -29,7 +29,7 @@ by the human on 2026-10-06 (see research.md D1).
 
 **Project Type**: web-service (existing Django API)
 
-**Performance Goals**: plan and receipt for a cross-country route in about 2 s excluding the OSRM call (SC-004); the OSRM call stays one per uncached request
+**Performance Goals**: plan and receipt for a cross-country route in under 2.5 s excluding the OSRM call and the one-time station load (SC-004); the OSRM call stays one per uncached request
 
 **Constraints**: `routing/` has zero Django imports and never touches the ORM; money in `Decimal`; floats kept exact during computation, shown to two decimals only when serialized, and compared with `math.isclose(abs_tol=0.001)`
 
@@ -45,7 +45,7 @@ by the human on 2026-10-06 (see research.md D1).
 | II. Correctness Guarantees | Pass | Fixed reserve per constitution v3.0.0, look-ahead, tie-breaks, monotonicity, infeasibility 422, terminal-leg refuel all implemented. |
 | III. Simple, Deep Modules | Pass | Two designs weighed, B chosen by the human (research D1). One public function; helpers private. |
 | IV. Errors and Comments | Pass | Three named `RouteError` subclasses; no broad excepts; interface comments written first. |
-| V. Tests as Specification | Pass | Behavior-named pytest tests, brute-force oracle, no real network. |
+| V. Tests as Specification | Pass, one documented exception | Behavior-named pytest tests, brute-force oracle, no real network. Exception (human-accepted 2026-11-19): T025 reads the real clock to enforce SC-004 (under 2.5 s). It is the only such test, runs offline, is marked `slow`, and has a margin over the target to limit flakiness. |
 | VI. Safety and Human Gates | Pass | No push or merge by the agent. |
 | Dependencies | Pass | None added; numpy/shapely rejected (research D3). |
 | Commits | Pass | Task list will keep each commit one change, under 300 lines. |

@@ -139,7 +139,7 @@ The client receives a detailed receipt: trip start and end, each stop with locat
 - **SC-001**: On randomly generated small instances, the planner's total cost equals an exhaustive-search optimum in 100% of cases.
 - **SC-002**: For every tested route, the final cumulative distance matches the official route distance within 0.01 miles.
 - **SC-003**: No station farther from the route than the search-box width allows appears in any plan, and no station inside the search boxes is missed.
-- **SC-004**: A driver gets the full plan and receipt for a cross-country route in about 2 seconds, excluding the external route lookup.
+- **SC-004**: A driver gets the full plan and receipt for a cross-country route in less than 2.5 seconds, excluding the external route lookup and the one-time station load (measured from the moment the route response is in memory until the response body is ready).
 - **SC-005**: Receipt totals equal the exact sum of the displayed per-stop amounts in 100% of tested cases.
 - **SC-006**: Repeating a request with the same input yields byte-identical results.
 - **SC-007**: Every infeasible trip produces a 422 response with a reason, never an unexplained failure; the too-long, no-nearby-station and out-of-range cases each give a different reason.
@@ -150,7 +150,7 @@ The client receives a detailed receipt: trip start and end, each stop with locat
 - The routing service's geometry is already delivered as route points (the route fetch exists in `routing/osrm.py`); this feature consumes it and does not change how it is fetched.
 - The existing orchestrator's planner seam (`plan_route(..., planner=None)`) is where this feature plugs in.
 - The second-draft algorithm referenced from the main branch (`v2.py`) is the starting point for the planner; the constitution prevails where they differ.
-- Vehicle conditions and the terminal-leg rule follow the constitution. The destination has no price, so "the final stop" is read as the last fuel station before the destination, where the tank is filled to capacity and charged at that station's price (human-confirmed 2026-10-07). The destination is only a stopping point for the look-ahead search: it is given an artificial price equal to the cheapest candidate within usable range of the destination, which is never billed. At the final stop the look-ahead search is overridden, because the destination would otherwise always look cheapest.
+- Vehicle conditions and the terminal-leg rule follow the constitution. The destination has no price, so "the final stop" is defined as follows (human-confirmed 2026-10-07, refined 2026-11-19): The final stop is the station with the lowest price among those within usable range of the destination (ties broken by lower route mile, then lower detour, then lower OPIS ID); the tank is filled to capacity there and charged at that station's price. The destination is only a stopping point for the look-ahead search: it is given an artificial price equal to the cheapest candidate within usable range of the destination, which is never billed. At the final stop the look-ahead search is overridden, because the destination would otherwise always look cheapest.
 - The reserve is one fixed amount for the whole trip, derived from half the search-box width, so station detour no longer changes the range.
 - Stations carry a price and a location from the offline data pipeline (spec 001).
 - The search-box spacing of 50 miles is a starting resolution and may be tuned later.
