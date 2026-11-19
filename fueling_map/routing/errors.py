@@ -90,3 +90,58 @@ class PlannerNotAvailable(RouteError):
 
     def __init__(self) -> None:
         super().__init__("the fuel-stop planner is not available yet")
+
+
+class RouteTooLong(RouteError):
+    """The route would need more than `MAX_BOXES` search boxes (FR-003a)."""
+
+    status = 422
+    code = "route_too_long"
+
+    def __init__(self, total_miles: float, max_miles: float) -> None:
+        super().__init__(
+            f"route is {total_miles:.0f} miles, longer than the supported {max_miles:.0f}; "
+            "split the trip into shorter trips or change the search-box spacing"
+        )
+        self.total_miles = total_miles
+        self.max_miles = max_miles
+
+
+class NoStationsNearRoute(RouteError):
+    """No station lies inside any search box (FR-007a). Carries how far the closest one is."""
+
+    status = 422
+    code = "no_stations_near_route"
+
+    def __init__(self, nearest_station_miles: float) -> None:
+        super().__init__(
+            f"no fuel station near the route; the nearest is {nearest_station_miles:.1f} "
+            "miles from it"
+        )
+        self.nearest_station_miles = nearest_station_miles
+
+
+class TripInfeasible(RouteError):
+    """A gap between reachable stations is longer than the usable range (FR-011).
+
+    `gap_after_mile` is the route mile after which no station can be reached.
+    """
+
+    status = 422
+    code = "trip_infeasible"
+
+    def __init__(self, gap_after_mile: float) -> None:
+        super().__init__(
+            f"the trip cannot be made: no station within range after mile {gap_after_mile:.0f}"
+        )
+        self.gap_after_mile = gap_after_mile
+
+
+class StationsDataMissing(RouteError):
+    """The stations database is absent or empty. Mirrors `CitiesDataMissing`."""
+
+    status = 503
+    code = "stations_data_missing"
+
+    def __init__(self) -> None:
+        super().__init__("station data has not been built; run `manage.py build_data` first")
