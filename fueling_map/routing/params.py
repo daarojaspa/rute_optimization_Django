@@ -31,6 +31,8 @@ class DerivedParams:
     max_detour_mi: float  # farthest a candidate can sit from the route: half the box width
     reserve_gal: float  # fuel held back to cover a worst-case detour there and back
     usable_range_mi: float  # longest distance between fill-ups
+    box_length_mi: float  # one search box along the route: spacing x length factor
+    box_width_mi: float  # the full band centred on the route: length x width factor
 
 
 def derive(
@@ -48,10 +50,14 @@ def derive(
     max_detour_mi = box_spacing_mi * box_length_factor * box_width_factor / 2
     reserve_gal = max_detour_mi * detour_legs * safety / mpg
     usable_range_mi = (tank_gal - reserve_gal - min_gal) * mpg
+    box_length_mi = box_spacing_mi * box_length_factor
+    box_width_mi = box_length_mi * box_width_factor
     return DerivedParams(
         max_detour_mi=round(max_detour_mi, _PLACES),
         reserve_gal=round(reserve_gal, _PLACES),
         usable_range_mi=round(usable_range_mi, _PLACES),
+        box_length_mi=round(box_length_mi, _PLACES),
+        box_width_mi=round(box_width_mi, _PLACES),
     )
 
 
@@ -59,3 +65,5 @@ _DERIVED = derive()
 MAX_DETOUR_MI = _DERIVED.max_detour_mi  # 6.875 mi
 RESERVE_GAL = _DERIVED.reserve_gal  # 2.0625 gal
 USABLE_RANGE_MI = _DERIVED.usable_range_mi  # 469.375 mi
+BOX_LENGTH_MI = _DERIVED.box_length_mi  # 55 mi
+BOX_WIDTH_MI = _DERIVED.box_width_mi  # 13.75 mi

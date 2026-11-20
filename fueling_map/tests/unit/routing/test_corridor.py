@@ -6,7 +6,9 @@ Distances along the route are real road miles: haversine sums scaled to OSRM's o
 
 import pytest
 
-from routing.corridor import _build_profile, _haversine_miles
+from routing import params
+from routing.corridor import RouteProfile, _boxes, _build_profile, _haversine_miles
+from routing.errors import RouteTooLong
 from routing.osrm import Route
 
 EQUATOR_DEG_MILES = 69.0933  # one degree of longitude on the equator, R = 3958.8 mi
@@ -73,3 +75,79 @@ def test_zero_length_geometry_leaves_distances_zero_without_dividing_by_zero() -
 
     assert profile.cumulative == [0.0, 0.0, 0.0]
     assert profile.total_miles == 12.0
+
+
+# ---- User Story 2: search boxes along the route -------------------------------------------
+
+
+def _straight_profile(total_miles: float) -> RouteProfile:
+    """A west-to-east route along the equator with `total_miles` of road."""
+    degrees = total_miles / EQUATOR_DEG_MILES
+    geometry = [(0.0, 0.0), (0.0, degrees / 2), (0.0, degrees)]
+    return _build_profile(_route(geometry, total_miles))
+
+
+@pytest.mark.parametrize(("total", "expected"), [(120.0, 3), (100.0, 2), (100.5, 3), (49.0, 1)])
+def test_box_count_is_total_miles_over_50_rounded_up(total: float, expected: int) -> None:
+    assert len(_boxes(_straight_profile(total))) == expected
+
+
+def test_box_count_is_clamped_to_at_least_one() -> None:
+    assert len(_boxes(_straight_profile(0.5))) == 1
+
+
+def test_route_of_exactly_10000_miles_needs_200_boxes_and_is_accepted() -> None:
+    assert len(_boxes(_straight_profile(10000.0))) == 200
+
+
+def test_route_needing_more_than_200_boxes_raises_RouteTooLong() -> None:
+    with pytest.raises(RouteTooLong, match="split") as caught:
+        _boxes(_straight_profile(10000.5))
+
+    assert caught.value.total_miles == pytest.approx(10000.5)
+    assert caught.value.max_miles == 10000.0
+
+
+def test_boxes_overlap_so_no_route_mile_is_uncovered() -> None:
+    profile = _straight_profile(237.0)
+
+    boxes = _boxes(profile)
+
+    assert boxes[0].start_mile == 0.0
+    assert boxes[-1].end_mile == pytest.approx(237.0)
+    for previous, following in zip(boxes, boxes[1:], strict=False):
+        assert following.start_mile <= previous.end_mile  # windows touch or overlap
+        assert following.start_mile > previous.start_mile
+
+
+def test_box_length_is_1_point_1_times_spacing_and_width_a_quarter_of_length() -> None:
+    first = _boxes(_straight_profile(500.0))[0]
+
+    assert first.end_mile - first.start_mile == pytest.approx(55.0)
+    assert first.width_mi == pytest.approx(13.75)
+    assert first.width_mi == pytest.approx(0.25 * (first.end_mile - first.start_mile))
+
+
+def test_coarse_bound_contains_points_within_max_detour_of_the_window() -> None:
+    first = _boxes(_straight_profile(200.0))[0]
+    side = params.MAX_DETOUR_MI / EQUATOR_DEG_MILES  # degrees of latitude at the detour limit
+
+    assert first.contains(side * 0.99, 25.0 / EQUATOR_DEG_MILES)
+    assert first.contains(-side * 0.99, 25.0 / EQUATOR_DEG_MILES)
+
+
+def test_coarse_bound_excludes_points_far_from_the_window() -> None:
+    first = _boxes(_straight_profile(200.0))[0]
+
+    assert not first.contains(2.0, 25.0 / EQUATOR_DEG_MILES)  # 138 miles north
+    assert not first.contains(0.0, 150.0 / EQUATOR_DEG_MILES)  # beyond the window's east end
+
+
+def test_box_bound_on_a_bent_route_covers_the_interior_vertices() -> None:
+    # The route bends north in the middle of the first window; the bound must include the bend.
+    geometry = [(0.0, 0.0), (0.4, 0.4), (0.0, 0.8)]
+    profile = _build_profile(_route(geometry, 78.0))
+
+    first = _boxes(profile)[0]
+
+    assert first.contains(0.4, 0.4)
