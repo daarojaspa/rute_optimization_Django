@@ -252,3 +252,31 @@ def test_prices_offsets_and_detours_are_not_rounded_during_computation() -> None
     assert result[0].price == 3.4567
     assert result[0].offset != round(result[0].offset, 2)
     assert result[0].detour != round(result[0].detour, 2)
+
+
+def test_same_offset_detour_and_price_keeps_one_station() -> None:
+    twins = [_stop(7, *_at_mile(60.0, north_miles=2.0)), _stop(5, *_at_mile(60.0, north_miles=2.0))]
+
+    result = candidates(_straight_profile(200.0), twins)
+
+    assert [c.station.opis_id for c in result] == [5]  # the lower OPIS id survives
+
+
+def test_prices_within_0_001_count_as_equal() -> None:
+    same = [
+        _stop(1, *_at_mile(60.0, north_miles=2.0), price=3.5000),
+        _stop(2, *_at_mile(60.0, north_miles=2.0), price=3.5004),
+    ]
+    different = [
+        _stop(1, *_at_mile(60.0, north_miles=2.0), price=3.500),
+        _stop(2, *_at_mile(60.0, north_miles=2.0), price=3.502),
+    ]
+
+    assert len(candidates(_straight_profile(200.0), same)) == 1
+    assert len(candidates(_straight_profile(200.0), different)) == 2
+
+
+def test_stations_at_the_same_offset_with_different_detours_are_both_kept() -> None:
+    pair = [_stop(1, *_at_mile(60.0, north_miles=1.0)), _stop(2, *_at_mile(60.0, north_miles=4.0))]
+
+    assert len(candidates(_straight_profile(200.0), pair)) == 2

@@ -212,7 +212,7 @@ def candidates(profile: RouteProfile, stations: Sequence[Station]) -> list[Candi
     A station is kept if it falls in at least one search box and then lies within half the box
     width of the route; a station in two overlapping boxes is projected once, against the
     segments of every box it falls in. Values stay exact (never rounded here). Sorted by offset,
-    then detour, then OPIS id, so identical input gives identical output. Raises
+    then detour, then OPIS id, so identical input gives identical output; twins are removed. Raises
     `NoStationsNearRoute`, carrying the closest station's sideways distance, if none qualifies.
     """
     boxes = _boxes(profile)
@@ -231,4 +231,26 @@ def candidates(profile: RouteProfile, stations: Sequence[Station]) -> list[Candi
     if not kept:
         raise NoStationsNearRoute(_nearest_miles(profile, stations))
     kept.sort(key=lambda c: (c.offset, c.detour, c.station.opis_id))
-    return kept
+    return _dedupe(kept)
+
+
+def _dedupe(sorted_candidates: list[Candidate]) -> list[Candidate]:
+    """Drop a candidate that matches the previous kept one on offset, detour and price (FR-006).
+
+    "Matches" is `math.isclose` with an absolute tolerance of 0.001 (FR-007). The input is
+    already sorted by offset, detour and OPIS id, so twins are adjacent and the lowest OPIS id
+    of a group is the one that stays.
+    """
+    unique: list[Candidate] = []
+    for current in sorted_candidates:
+        if unique and all(
+            math.isclose(a, b, abs_tol=_TOLERANCE)
+            for a, b in (
+                (current.offset, unique[-1].offset),
+                (current.detour, unique[-1].detour),
+                (current.price, unique[-1].price),
+            )
+        ):
+            continue
+        unique.append(current)
+    return unique
