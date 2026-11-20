@@ -23,9 +23,9 @@ Rule: raw haversine sums are scaled by `official / summed` (spec FR-001/002).
 
 Ordering: offset, then detour, then opis_id. Duplicates (same offset, detour, price within 0.001) removed.
 
-## Purchase (internal, `planner.py`)
+## Purchase (input to the receipt, `pricing.py`)
 
-`station` (Candidate or origin/destination marker), `gallons` (Decimal). Strictly increasing offsets; the free origin fill is never a purchase.
+`station` (the `Station`), `mile` (its offset), `gallons` (Decimal). Defined in `pricing.py`, not `planner.py`, so the planner can import the receipt module without a cycle. Strictly increasing offsets; the free origin fill is never a purchase.
 
 ## ReceiptRow (output, `pricing.py`)
 
