@@ -89,11 +89,11 @@ description: "Task list for the fuel-stop planner"
 
 ### Tests for User Story 4 (write first)
 
-- [ ] T018 [P] [US4] `tests/unit/routing/test_pricing.py`: `test_row_has_name_city_state_coordinates_mile_price_gallons_and_cost`, `test_cost_is_quantized_to_cents_half_up`, `test_total_equals_exact_sum_of_displayed_row_costs`, `test_many_fractional_cent_rows_do_not_drift`, `test_empty_purchase_list_gives_no_rows_and_zero_total`, `test_money_is_decimal_not_float_until_serialization`
+- [X] T018 [P] [US4] `tests/unit/routing/test_pricing.py`: `test_row_has_name_city_state_coordinates_mile_price_gallons_and_cost`, `test_cost_is_quantized_to_cents_half_up`, `test_total_equals_exact_sum_of_displayed_row_costs`, `test_many_fractional_cent_rows_do_not_drift`, `test_empty_purchase_list_gives_no_rows_and_zero_total`, `test_money_is_decimal_not_float_until_serialization`
 
 ### Implementation for User Story 4
 
-- [ ] T019 [US4] Create `routing/pricing.py` with the frozen `ReceiptRow` and `build_receipt(purchases) -> tuple[list[ReceiptRow], Decimal]` per data-model.md (Decimal price and gallons, row cost quantized to cents, total summed from rows); interface comment first
+- [X] T019 [US4] Create `routing/pricing.py` with the frozen `ReceiptRow` and `build_receipt(purchases) -> tuple[list[ReceiptRow], Decimal]` per data-model.md (Decimal price and gallons, row cost quantized to cents, total summed from rows); interface comment first
 
 **Checkpoint**: US4 tests pass.
 
