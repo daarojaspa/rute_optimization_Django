@@ -28,6 +28,13 @@ def test_no_stations_near_route_carries_nearest_distance() -> None:
     assert "42.5" in err.detail
 
 
+def test_no_stations_near_route_without_any_station_omits_the_distance() -> None:
+    err = NoStationsNearRoute(nearest_station_miles=float("inf"))
+
+    assert "inf" not in err.detail
+    assert "no fuel station near the route" in err.detail
+
+
 def test_trip_infeasible_carries_the_gap_mile() -> None:
     err = TripInfeasible(gap_after_mile=812.0)
 

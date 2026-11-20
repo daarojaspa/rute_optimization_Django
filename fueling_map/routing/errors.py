@@ -5,6 +5,8 @@ Django and the view (api/views.py) can map any of them with one `except RouteErr
 (constitution Principle IV: one handler high in the stack, named exceptions only).
 """
 
+import math
+
 
 class RouteError(Exception):
     """Base for every error the request path can raise.
@@ -114,10 +116,10 @@ class NoStationsNearRoute(RouteError):
     code = "no_stations_near_route"
 
     def __init__(self, nearest_station_miles: float) -> None:
-        super().__init__(
-            f"no fuel station near the route; the nearest is {nearest_station_miles:.1f} "
-            "miles from it"
-        )
+        detail = "no fuel station near the route"
+        if math.isfinite(nearest_station_miles):  # inf means there were no stations to measure
+            detail += f"; the nearest is {nearest_station_miles:.1f} miles from it"
+        super().__init__(detail)
         self.nearest_station_miles = nearest_station_miles
 
 
