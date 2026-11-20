@@ -4,14 +4,17 @@ Distances along the route are real road miles: haversine sums scaled to OSRM's o
 (FR-001, FR-002, research D3). No Django, no database, no network.
 """
 
+import math
+
 import pytest
 
 from routing import params
-from routing.corridor import RouteProfile, _boxes, _build_profile, _haversine_miles
-from routing.errors import RouteTooLong
+from routing.corridor import RouteProfile, _boxes, _build_profile, _haversine_miles, candidates
+from routing.errors import NoStationsNearRoute, RouteTooLong
 from routing.osrm import Route
+from routing.station import Station
 
-EQUATOR_DEG_MILES = 69.0933  # one degree of longitude on the equator, R = 3958.8 mi
+EQUATOR_DEG_MILES = 3958.8 * math.pi / 180  # miles per degree on the equator, R = 3958.8 mi
 
 
 def _route(geometry: list[tuple[float, float]], total_miles: float) -> Route:
@@ -151,3 +154,101 @@ def test_box_bound_on_a_bent_route_covers_the_interior_vertices() -> None:
     first = _boxes(profile)[0]
 
     assert first.contains(0.4, 0.4)
+
+
+# ---- User Story 2: which stations are candidates, and where they sit on the route ---------
+
+MAX_DETOUR_DEG = params.MAX_DETOUR_MI / EQUATOR_DEG_MILES  # degrees of latitude
+
+
+def _stop(opis_id: int, lat: float, lon: float, price: float = 3.5) -> Station:
+    return Station(opis_id, f"STOP {opis_id}", "Town", "TX", lat, lon, price)
+
+
+def _at_mile(mile: float, north_miles: float = 0.0) -> tuple[float, float]:
+    """(lat, lon) of a point `mile` along the equator route and `north_miles` off it."""
+    return north_miles / EQUATOR_DEG_MILES, mile / EQUATOR_DEG_MILES
+
+
+def test_station_within_half_box_width_of_route_is_kept() -> None:
+    result = candidates(_straight_profile(200.0), [_stop(1, *_at_mile(80.0, north_miles=6.0))])
+
+    assert [c.station.opis_id for c in result] == [1]
+
+
+def test_station_beyond_half_box_width_is_dropped() -> None:
+    near = _stop(1, *_at_mile(80.0, north_miles=1.0))
+    too_far = _stop(2, *_at_mile(80.0, north_miles=7.5))
+
+    result = candidates(_straight_profile(200.0), [near, too_far])
+
+    assert [c.station.opis_id for c in result] == [1]
+
+
+def test_station_exactly_on_the_half_width_edge_is_kept() -> None:
+    edge = _stop(1, MAX_DETOUR_DEG, 80.0 / EQUATOR_DEG_MILES)
+
+    result = candidates(_straight_profile(200.0), [edge, _stop(2, *_at_mile(10.0))])
+
+    assert 1 in [c.station.opis_id for c in result]
+
+
+def test_station_beyond_route_end_is_dropped() -> None:
+    past_the_end = _stop(1, *_at_mile(230.0))  # 30 miles beyond the destination
+    on_route = _stop(2, *_at_mile(100.0))
+
+    result = candidates(_straight_profile(200.0), [past_the_end, on_route])
+
+    assert [c.station.opis_id for c in result] == [2]
+
+
+def test_no_station_in_any_box_raises_NoStationsNearRoute_with_nearest_distance() -> None:
+    far = [_stop(1, 3.0, 1.0), _stop(2, -5.0, 1.5)]  # about 207 and 345 miles off the route
+
+    with pytest.raises(NoStationsNearRoute) as caught:
+        candidates(_straight_profile(200.0), far)
+
+    assert caught.value.nearest_station_miles == pytest.approx(3.0 * EQUATOR_DEG_MILES, abs=1.0)
+
+
+def test_offset_is_miles_along_route_to_the_projected_point() -> None:
+    result = candidates(_straight_profile(200.0), [_stop(1, *_at_mile(75.0, north_miles=3.0))])
+
+    assert result[0].offset == pytest.approx(75.0, abs=0.05)
+
+
+def test_detour_is_perpendicular_distance_to_the_route() -> None:
+    result = candidates(_straight_profile(200.0), [_stop(1, *_at_mile(75.0, north_miles=3.0))])
+
+    assert result[0].detour == pytest.approx(3.0, abs=0.05)
+
+
+def test_candidates_are_sorted_by_offset_then_detour_then_opis_id() -> None:
+    stations = [
+        _stop(4, *_at_mile(120.0)),
+        _stop(3, *_at_mile(60.0, north_miles=2.0)),
+        _stop(2, *_at_mile(60.0, north_miles=1.0), price=3.1),
+        _stop(1, *_at_mile(10.0)),
+    ]
+
+    result = candidates(_straight_profile(200.0), stations)
+
+    assert [c.station.opis_id for c in result] == [1, 2, 3, 4]
+
+
+def test_station_in_two_overlapping_boxes_appears_once() -> None:
+    stations = [_stop(1, *_at_mile(52.0, north_miles=2.0)), _stop(2, *_at_mile(150.0))]
+
+    result = candidates(_straight_profile(200.0), stations)
+
+    assert [c.station.opis_id for c in result] == [1, 2]
+
+
+def test_prices_offsets_and_detours_are_not_rounded_during_computation() -> None:
+    result = candidates(
+        _straight_profile(200.0), [_stop(1, *_at_mile(33.3333, north_miles=2.2222), price=3.4567)]
+    )
+
+    assert result[0].price == 3.4567
+    assert result[0].offset != round(result[0].offset, 2)
+    assert result[0].detour != round(result[0].detour, 2)

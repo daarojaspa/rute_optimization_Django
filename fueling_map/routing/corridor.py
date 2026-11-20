@@ -3,22 +3,27 @@ data-model.md RouteProfile and Candidate; research.md D3, D4, D5).
 
 Interface (so far): `_build_profile(route)` turns OSRM's route into a `RouteProfile`: the route
 points with the cumulative road miles at each. `_boxes(profile)` covers the route with
-overlapping search boxes, the coarse filter for candidate stations. Offsets and candidate
-selection are added in later changes. Units: miles, decimal degrees. Plain computation, no
-Django (Principle I). The leading underscore marks module-internal helpers: the public entry
-point of the feature is `routing.planner.plan_fuel_stops`.
+overlapping search boxes, the coarse filter for candidate stations. `candidates(profile,
+stations)` returns the stations that are really near the route, each with its offset (miles
+along the route) and detour (sideways miles), sorted in travel order.
+Units: miles, decimal degrees. Plain computation, no Django (Principle I). The leading
+underscore marks module-internal helpers: the public entry point of the feature is
+`routing.planner.plan_fuel_stops`.
 """
 
 import math
 from bisect import bisect_right
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from routing import params
-from routing.errors import RouteTooLong
+from routing.errors import NoStationsNearRoute, RouteTooLong
 from routing.osrm import Route
+from routing.station import Station
 
 _EARTH_RADIUS_MI = 3958.8  # mean Earth radius
 _MILES_PER_DEG_LAT = _EARTH_RADIUS_MI * math.pi / 180  # about 69.09
+_TOLERANCE = 0.001  # absolute tolerance for comparing two exact float values (FR-007)
 
 
 @dataclass(frozen=True)
@@ -148,3 +153,82 @@ def _boxes(profile: RouteProfile) -> list[_Box]:
         )
         for i in range(count)
     ]
+
+
+@dataclass(frozen=True)
+class Candidate:
+    """A station near the route, with where it sits (data-model.md Candidate)."""
+
+    station: Station
+    offset: float  # miles along the route to the point nearest the station; exact
+    detour: float  # sideways miles from the route to the station; exact, <= MAX_DETOUR_MI
+    price: float  # USD per gallon, same as station.price; exact
+
+
+def _project(
+    profile: RouteProfile, station: Station, segments: Iterable[int]
+) -> tuple[float, float]:
+    """(offset, detour) of the station against the best of the given route segments.
+
+    Each segment is projected in a local flat frame centred on it (miles east and north). That
+    is accurate over the few miles of a detour, while a flat frame over the whole route would
+    not be (research D3). The nearest segment wins; on equal distance the lower offset wins.
+    Segment `i` runs from point `i` to point `i + 1`.
+    """
+    best: tuple[float, float] | None = None
+    for i in segments:
+        (lat1, lon1), (lat2, lon2) = profile.points[i], profile.points[i + 1]
+        east = math.cos(math.radians((lat1 + lat2) / 2)) * _MILES_PER_DEG_LAT
+        ax, ay = 0.0, 0.0
+        bx, by = (lon2 - lon1) * east, (lat2 - lat1) * _MILES_PER_DEG_LAT
+        px, py = (station.lon - lon1) * east, (station.lat - lat1) * _MILES_PER_DEG_LAT
+        length_sq = (bx - ax) ** 2 + (by - ay) ** 2
+        t = 0.0 if length_sq == 0.0 else max(0.0, min(1.0, (px * bx + py * by) / length_sq))
+        detour = math.hypot(px - t * bx, py - t * by)
+        offset = profile.cumulative[i] + t * (profile.cumulative[i + 1] - profile.cumulative[i])
+        if best is None or (detour, offset) < (best[1], best[0]):
+            best = (offset, detour)
+    assert best is not None  # callers always pass at least one segment
+    return best
+
+
+def _segments_in(profile: RouteProfile, box: _Box) -> range:
+    """Indices of the route segments that touch the box's mile window (at least one)."""
+    last = len(profile.points) - 2
+    first = min(max(bisect_right(profile.cumulative, box.start_mile) - 1, 0), last)
+    stop = min(max(bisect_right(profile.cumulative, box.end_mile), first + 1), last + 1)
+    return range(first, stop)
+
+
+def _nearest_miles(profile: RouteProfile, stations: Sequence[Station]) -> float:
+    """Sideways miles from the route to the closest station; only used to explain a failure."""
+    segments = range(len(profile.points) - 1)
+    return min((_project(profile, s, segments)[1] for s in stations), default=math.inf)
+
+
+def candidates(profile: RouteProfile, stations: Sequence[Station]) -> list[Candidate]:
+    """The stations within `MAX_DETOUR_MI` of the route, in travel order (FR-004 to FR-008).
+
+    A station is kept if it falls in at least one search box and then lies within half the box
+    width of the route; a station in two overlapping boxes is projected once, against the
+    segments of every box it falls in. Values stay exact (never rounded here). Sorted by offset,
+    then detour, then OPIS id, so identical input gives identical output. Raises
+    `NoStationsNearRoute`, carrying the closest station's sideways distance, if none qualifies.
+    """
+    boxes = _boxes(profile)
+    kept: list[Candidate] = []
+    for station in stations:
+        hit = [box for box in boxes if box.contains(station.lat, station.lon)]
+        if not hit:
+            continue
+        segments = sorted({i for box in hit for i in _segments_in(profile, box)})
+        offset, detour = _project(profile, station, segments)
+        if detour <= params.MAX_DETOUR_MI or math.isclose(
+            detour, params.MAX_DETOUR_MI, abs_tol=_TOLERANCE
+        ):
+            kept.append(Candidate(station, offset, detour, station.price))
+
+    if not kept:
+        raise NoStationsNearRoute(_nearest_miles(profile, stations))
+    kept.sort(key=lambda c: (c.offset, c.detour, c.station.opis_id))
+    return kept

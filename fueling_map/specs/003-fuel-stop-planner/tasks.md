@@ -69,7 +69,7 @@ description: "Task list for the fuel-stop planner"
 ### Tests for User Story 2 (write first)
 
 - [X] T013 [P] [US2] `tests/unit/routing/test_corridor.py`: box tests: `test_box_count_is_total_miles_over_50_rounded_up`, `test_box_count_is_clamped_to_at_least_one`, `test_route_needing_more_than_200_boxes_raises_RouteTooLong`, `test_boxes_overlap_so_no_route_mile_is_uncovered`, `test_box_length_is_1_point_1_times_spacing_and_width_a_quarter_of_length`
-- [ ] T014 [P] [US2] `tests/unit/routing/test_corridor.py`: filter tests: `test_station_within_half_box_width_of_route_is_kept`, `test_station_beyond_half_box_width_is_dropped`, `test_station_exactly_on_the_half_width_edge_is_kept`, `test_station_beyond_route_end_is_dropped`, `test_no_station_in_any_box_raises_NoStationsNearRoute_with_nearest_distance`
+- [X] T014 [P] [US2] `tests/unit/routing/test_corridor.py`: filter tests: `test_station_within_half_box_width_of_route_is_kept`, `test_station_beyond_half_box_width_is_dropped`, `test_station_exactly_on_the_half_width_edge_is_kept`, `test_station_beyond_route_end_is_dropped`, `test_no_station_in_any_box_raises_NoStationsNearRoute_with_nearest_distance`
 - [ ] T015 [P] [US2] `tests/unit/routing/test_corridor.py`: offset and dedupe tests: `test_offset_is_miles_along_route_to_the_projected_point`, `test_detour_is_perpendicular_distance_to_the_route`, `test_candidates_are_sorted_by_offset_then_detour_then_opis_id`, `test_same_offset_detour_and_price_keeps_one_station`, `test_prices_within_0_001_count_as_equal`, `test_prices_offsets_and_detours_are_not_rounded_during_computation`, `test_station_in_two_overlapping_boxes_appears_once`
 
 ### Implementation for User Story 2
