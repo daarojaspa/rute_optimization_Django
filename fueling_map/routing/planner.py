@@ -4,9 +4,10 @@ Interface:
 - `get_stations(loader)` returns the process-wide station list, built on the first call only.
   `loader` is a plain callable supplied by `api/repo.py`, so this module never imports Django
   or the ORM (Principle I). `reset_stations()` exists only for tests.
-- `FuelStrategy` is how the next stop is chosen and how much to buy (FR-012); `NearestCheaper`
-  is the constitution's policy. The planning walk that uses it and the public entry point
-  `plan_fuel_stops` are added in later changes.
+- `_plan(candidates, total_miles, usable_range_mi, strategy)` turns candidates (already sorted
+  by route mile, FR-009) into the list of fuel purchases. How the next stop is chosen and how
+  much to buy is a `FuelStrategy` (FR-012); `NearestCheaper` is the constitution's policy. The
+  public entry point `plan_fuel_stops` is added in a later change.
 
 Model: the tank is tracked in miles of usable fuel (the reserve and the 1 gallon minimum are
 already taken out of `usable_range_mi`). Detour miles are never consumed or bought; they are
@@ -15,11 +16,15 @@ covered by the reserve (constitution II). The vehicle leaves with a full tank, u
 
 import math
 import threading
+from bisect import bisect_right
 from collections.abc import Callable, Iterable, Sequence
+from decimal import Decimal
 from typing import Protocol
 
+from routing import params
 from routing.corridor import Candidate
-from routing.errors import StationsDataMissing
+from routing.errors import NoStationsNearRoute, StationsDataMissing, TripInfeasible
+from routing.pricing import Purchase
 from routing.station import Station
 
 _TOLERANCE = 0.001  # absolute tolerance for comparing exact floats (FR-007)
@@ -109,3 +114,74 @@ class NearestCheaper:
         if _cheaper(pick.price, price_here):
             return max(0.0, gap_mi - tank_mi)  # just enough to arrive
         return max(0.0, range_mi - tank_mi)  # nothing cheaper ahead: fill up
+
+
+def _first_gap(
+    candidates: Sequence[Candidate], total_miles: float, range_mi: float
+) -> float | None:
+    """The route mile after which the next point (a station or the destination) is out of range.
+
+    None if every consecutive gap, from the origin through the destination, fits in the range.
+    The trip is feasible exactly when there is no such gap.
+    """
+    previous = 0.0
+    for offset in [*(c.offset for c in candidates), total_miles]:
+        if offset - previous > range_mi + _TOLERANCE:
+            return previous
+        previous = offset
+    return None
+
+
+def _plan(
+    candidates: Sequence[Candidate],
+    total_miles: float,
+    usable_range_mi: float = params.USABLE_RANGE_MI,
+    strategy: FuelStrategy | None = None,
+) -> list[Purchase]:
+    """The fuel purchases of a cost-optimal trip; raises `TripInfeasible` if it cannot be made.
+
+    A trip no longer than the usable range needs no stop. Otherwise the plan walks from the
+    origin to the final stop, the cheapest station within range of the destination (ties: lower
+    mile, detour, OPIS id), asking `strategy` where to go and how much to buy at each hop, and
+    there fills the tank to capacity, charged at that station's price (constitution II, terminal
+    leg). Stops are strictly increasing in mile; the free fill at the origin is never recorded.
+    """
+    if total_miles <= usable_range_mi + _TOLERANCE:
+        return []
+    if not candidates:
+        raise NoStationsNearRoute(math.inf)
+    gap = _first_gap(candidates, total_miles, usable_range_mi)
+    if gap is not None:
+        raise TripInfeasible(gap)
+
+    strategy = strategy or NearestCheaper()
+    # The gap check guarantees the last station is within range of the destination.
+    final = _cheapest(
+        [c for c in candidates if total_miles - c.offset <= usable_range_mi + _TOLERANCE]
+    )
+    walkable = [c for c in candidates if c.offset <= final.offset + _TOLERANCE]
+    offsets = [c.offset for c in walkable]
+
+    purchases: list[Purchase] = []
+    here: Candidate | None = None  # None is the origin: price 0, tank full, nothing to buy
+    position, tank = 0.0, usable_range_mi
+    while not math.isclose(position, final.offset, abs_tol=_TOLERANCE):
+        price_here = here.price if here else 0.0
+        lo = bisect_right(offsets, position + _TOLERANCE)
+        hi = bisect_right(offsets, position + usable_range_mi + _TOLERANCE)
+        pick = strategy.next_stop(price_here, walkable[lo:hi])
+        gap_mi = pick.offset - position
+        buy_mi = strategy.miles_to_buy(price_here, pick, gap_mi, tank, usable_range_mi)
+        if here is not None and buy_mi > 0:
+            purchases.append(_purchase(here, buy_mi))
+        tank = max(0.0, tank + (buy_mi if here else 0.0) - gap_mi)
+        position, here = pick.offset, pick
+
+    if usable_range_mi - tank > _TOLERANCE:
+        purchases.append(_purchase(final, usable_range_mi - tank))
+    return purchases
+
+
+def _purchase(at: Candidate, miles: float) -> Purchase:
+    """Fuel for `miles` of driving, in gallons, bought at the candidate's station."""
+    return Purchase(at.station, at.offset, Decimal(str(miles)) / Decimal(params.MPG))
