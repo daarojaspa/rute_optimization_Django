@@ -5,11 +5,20 @@ Distances along the route are real road miles: haversine sums scaled to OSRM's o
 """
 
 import math
+import random
 
 import pytest
 
 from routing import params
-from routing.corridor import RouteProfile, _boxes, _build_profile, _haversine_miles, candidates
+from routing.corridor import (
+    RouteProfile,
+    _boxes,
+    _build_profile,
+    _haversine_miles,
+    _nearest_miles,
+    _project,
+    candidates,
+)
 from routing.errors import NoStationsNearRoute, RouteTooLong
 from routing.osrm import Route
 from routing.station import Station
@@ -280,3 +289,15 @@ def test_stations_at_the_same_offset_with_different_detours_are_both_kept() -> N
     pair = [_stop(1, *_at_mile(60.0, north_miles=1.0)), _stop(2, *_at_mile(60.0, north_miles=4.0))]
 
     assert len(candidates(_straight_profile(200.0), pair)) == 2
+
+
+def test_nearest_distance_for_the_error_matches_projecting_every_station_on_every_segment() -> None:
+    rng = random.Random(3)
+    geometry = [(10.0 + 2.0 * math.sin(i / 5), -100.0 + i * 0.3) for i in range(80)]
+    profile = _build_profile(_route(geometry, 1500.0))
+    stations = [_stop(i, rng.uniform(0.0, 20.0), rng.uniform(-105.0, -70.0)) for i in range(300)]
+    all_segments = range(len(profile.points) - 1)
+
+    exact = min(_project(profile, s, all_segments)[1] for s in stations)
+
+    assert _nearest_miles(profile, stations) == pytest.approx(exact, abs=1e-9)

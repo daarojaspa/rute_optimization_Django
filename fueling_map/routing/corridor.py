@@ -200,10 +200,33 @@ def _segments_in(profile: RouteProfile, box: _Box) -> range:
     return range(first, stop)
 
 
+def _rect_miles(box: _Box, station: Station) -> float:
+    """Miles from the station to the box's rectangle; 0 inside. Never above the true distance
+    to the route stretch the box holds, because the rectangle contains that stretch."""
+    dlat = max(box.lat_min - station.lat, 0.0, station.lat - box.lat_max)
+    dlon = max(box.lon_min - station.lon, 0.0, station.lon - box.lon_max)
+    return _MILES_PER_DEG_LAT * math.hypot(dlat, dlon * math.cos(math.radians(station.lat)))
+
+
 def _nearest_miles(profile: RouteProfile, stations: Sequence[Station]) -> float:
-    """Sideways miles from the route to the closest station; only used to explain a failure."""
-    segments = range(len(profile.points) - 1)
-    return min((_project(profile, s, segments)[1] for s in stations), default=math.inf)
+    """Sideways miles from the route to the closest station; only used to explain a failure.
+
+    Projecting every station onto every segment is exact but slow (seconds for thousands of
+    stations on a long route). Stations are tried nearest-rectangle first and the search stops
+    once the next rectangle is already farther than the best distance found, so the answer is
+    the same and only a handful of stations are projected.
+    """
+    boxes = _boxes(profile)
+    ranked = sorted((min(_rect_miles(box, s) for box in boxes), i) for i, s in enumerate(stations))
+    best = math.inf
+    for lower_bound, i in ranked:
+        if lower_bound >= best:
+            break
+        for box in boxes:
+            if _rect_miles(box, stations[i]) < best:
+                _, detour = _project(profile, stations[i], _segments_in(profile, box))
+                best = min(best, detour)
+    return best
 
 
 def candidates(profile: RouteProfile, stations: Sequence[Station]) -> list[Candidate]:
