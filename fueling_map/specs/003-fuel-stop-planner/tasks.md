@@ -114,7 +114,7 @@ description: "Task list for the fuel-stop planner"
 - [X] T024 [P] [US1] `tests/unit/routing/test_pipeline.py`: `test_trip_longer_than_usable_range_but_under_500_miles_is_planned`, `test_trip_exactly_at_usable_range_needs_no_stop_and_costs_zero` (FR-016)
 - [X] T034 [P] [US1] `tests/unit/routing/test_planner.py`: strategy tests (FR-012): `test_default_strategy_is_nearest_cheaper_else_fill_and_go_to_cheapest`, `test_a_different_strategy_changes_the_stops_without_changing_the_planner_flow`, `test_strategy_chooses_next_stop_and_gallons_to_buy`
 - [X] T036 [P] [US1] `tests/integration/test_route_endpoint.py` and `tests/unit/test_pipeline.py`: 480-mile regression (spec 002 used a 500-mile threshold): `test_480_mile_trip_is_planned_not_short_circuited`, `test_480_mile_trip_with_no_station_near_route_returns_422_no_stations_near_route`
-- [ ] T025 [P] [US1] `tests/unit/routing/test_planner_performance.py`: `test_cross_country_plan_with_5000_stations_finishes_in_under_2_5_seconds` (synthetic 3000-mile route of several hundred points, no network; the one test that reads a real clock, so mark it `@pytest.mark.slow`; documented exception to Principle V's clock isolation, see plan.md Constitution Check; SC-004; use the real post-dedupe station count if it exceeds 5000)
+- [X] T025 [P] [US1] `tests/unit/routing/test_planner_performance.py`: `test_cross_country_plan_with_5000_stations_finishes_in_under_2_5_seconds` (synthetic 3000-mile route of several hundred points, no network; the one test that reads a real clock, so mark it `@pytest.mark.slow`; documented exception to Principle V's clock isolation, see plan.md Constitution Check; SC-004; use the real post-dedupe station count if it exceeds 5000)
 
 ### Implementation for User Story 1
 

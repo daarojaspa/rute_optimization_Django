@@ -22,6 +22,7 @@ dev = [
 DJANGO_SETTINGS_MODULE = "config.settings"
 pythonpath = ["."]
 testpaths = ["tests"]
+markers = ["slow: reads a real clock; the only such test (SC-004, plan.md Constitution Check)"]
 
 [tool.ruff]
 line-length = 100
