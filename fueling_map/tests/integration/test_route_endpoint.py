@@ -7,6 +7,7 @@ next.
 
 import socket
 from collections.abc import Iterator
+from decimal import Decimal
 
 import httpx
 import pytest
@@ -18,7 +19,8 @@ from pytest_mock import MockerFixture
 
 from routing import params
 from routing.city_index import reset_city_index
-from stations.models import City
+from routing.planner import reset_stations
+from stations.models import City, Station
 
 pytestmark = pytest.mark.django_db(databases=["default", "cities"])
 
@@ -28,9 +30,11 @@ OSRM_URL = "https://router.project-osrm.org"
 @pytest.fixture(autouse=True)
 def _reset_index() -> Iterator[None]:
     reset_city_index()
+    reset_stations()
     django_cache.clear()
     yield
     reset_city_index()
+    reset_stations()
     django_cache.clear()
 
 
@@ -221,17 +225,6 @@ def test_route_at_usable_range_returns_empty_stops_and_zero_cost_with_no_planner
     assert body["total_cost"] == 0.0
 
 
-@respx.mock
-def test_over_500_mile_route_returns_501_planner_not_available(client: Client) -> None:
-    _seed_cities()
-    _mock_osrm(distance_m=500.1 * 1609.344)
-
-    response = client.get("/api/route/", {"start": "Dallas, TX", "finish": "Denver, CO"})
-
-    assert response.status_code == 501
-    assert response.json()["error"] == "planner_not_available"
-
-
 # --- US5: fail loudly when data has not been built -----------------------------------------
 
 
@@ -259,3 +252,183 @@ def test_empty_cities_table_returns_503(client: Client) -> None:
 
     assert response.status_code == 503
     assert response.json()["error"] == "cities_data_missing"
+
+
+# --- spec 003: the fuel-stop plan -----------------------------------------------------------
+
+DALLAS = (32.78, -96.80)
+DENVER = (39.74, -104.99)
+
+
+def _along(fraction: float, north: float = 0.0) -> tuple[float, float]:
+    """(lat, lon) a fraction of the way from Dallas to Denver, `north` degrees off the line."""
+    lat = DALLAS[0] + fraction * (DENVER[0] - DALLAS[0]) + north
+    return lat, DALLAS[1] + fraction * (DENVER[1] - DALLAS[1])
+
+
+def _add_station(opis_id: int, price: float, at: tuple[float, float]) -> None:
+    Station.objects.create(
+        opis_id=opis_id, name=f"STOP {opis_id}", address="1 Rd", city="Town", state="TX",
+        latitude=at[0], longitude=at[1], retail_price=price,
+    )  # fmt: skip
+
+
+def _mock_line_route(miles: float) -> respx.Route:
+    """OSRM answers with the straight Dallas-Denver line, stretched to `miles` of road."""
+    lines = [[lon, lat] for lat, lon in (DALLAS, _along(0.5), DENVER)]
+    return respx.get(url__startswith=f"{OSRM_URL}/route/v1/driving/").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "code": "Ok",
+                "routes": [
+                    {
+                        "distance": miles * 1609.344,
+                        "geometry": {"type": "LineString", "coordinates": lines},
+                    }
+                ],
+            },
+        )
+    )
+
+
+def _seed_long_trip_stations() -> None:
+    _add_station(1, 3.10, _along(0.35))  # about mile 280
+    _add_station(2, 2.80, _along(0.65))  # about mile 520, cheapest near the end: final stop
+    _add_station(3, 3.30, _along(0.90))  # about mile 720
+
+
+def _get(client: Client) -> httpx.Response:
+    return client.get("/api/route/", {"start": "Dallas, TX", "finish": "Denver, CO"})  # type: ignore[return-value]
+
+
+@respx.mock
+def test_long_trip_returns_stops_stop_count_and_total_cost(client: Client) -> None:
+    _seed_cities()
+    _seed_long_trip_stations()
+    _mock_line_route(800.0)
+
+    response = _get(client)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [stop["name"] for stop in body["stops"]] == ["STOP 1", "STOP 2"]
+    assert body["stop_count"] == len(body["stops"]) == 2
+    assert [stop["mile"] for stop in body["stops"]] == sorted(s["mile"] for s in body["stops"])
+    assert set(body["stops"][0]) == {
+        "name", "city", "state", "lat", "lon", "mile", "price_per_gallon", "gallons", "cost",
+    }  # fmt: skip
+    assert body["total_cost"] > 0
+
+
+@respx.mock
+def test_total_cost_equals_sum_of_stop_costs(client: Client) -> None:
+    _seed_cities()
+    _seed_long_trip_stations()
+    _mock_line_route(800.0)
+
+    body = _get(client).json()
+
+    assert Decimal(str(body["total_cost"])) == sum(Decimal(str(s["cost"])) for s in body["stops"])
+
+
+@respx.mock
+def test_short_trip_returns_zero_stops_and_zero_total(client: Client) -> None:
+    _seed_cities()
+    _mock_line_route(300.0)  # no stations needed, and none exist
+
+    body = _get(client).json()
+
+    assert (body["stops"], body["stop_count"], body["total_cost"]) == ([], 0, 0.0)
+
+
+@respx.mock
+def test_route_over_10000_miles_returns_422_route_too_long(client: Client) -> None:
+    _seed_cities()
+    _seed_long_trip_stations()
+    _mock_line_route(10500.0)
+
+    response = _get(client)
+
+    assert response.status_code == 422
+    body = response.json()
+    assert body["error"] == "route_too_long"
+    assert (body["total_miles"], body["max_miles"]) == (10500.0, 10000)
+    assert "split" in body["detail"]
+
+
+@respx.mock
+def test_no_station_near_route_returns_422_with_nearest_distance(client: Client) -> None:
+    _seed_cities()
+    _add_station(1, 3.0, (25.77, -80.19))  # Miami, nowhere near the Dallas-Denver line
+    _mock_line_route(800.0)
+
+    response = _get(client)
+
+    assert response.status_code == 422
+    body = response.json()
+    assert body["error"] == "no_stations_near_route"
+    assert body["nearest_station_miles"] > 500
+
+
+@respx.mock
+def test_gap_beyond_range_returns_422_trip_infeasible(client: Client) -> None:
+    _seed_cities()
+    _add_station(1, 3.0, _along(0.10))  # about mile 80; the destination is 720 miles on
+    _mock_line_route(800.0)
+
+    response = _get(client)
+
+    assert response.status_code == 422
+    body = response.json()
+    assert body["error"] == "trip_infeasible"
+    assert body["gap_after_mile"] == pytest.approx(80.0, abs=2.0)
+
+
+@respx.mock
+def test_planner_never_calls_osrm_more_than_once(client: Client) -> None:
+    _seed_cities()
+    _seed_long_trip_stations()
+    route = _mock_line_route(800.0)
+
+    _get(client)
+    _get(client)
+
+    assert route.calls.call_count == 1  # the second request is served from the route cache
+
+
+@respx.mock
+def test_long_trip_with_no_station_table_returns_503_naming_build_data(client: Client) -> None:
+    _seed_cities()
+    _mock_line_route(800.0)
+
+    response = _get(client)
+
+    assert response.status_code == 503
+    assert response.json()["error"] == "stations_data_missing"
+    assert "build_data" in response.json()["detail"]
+
+
+@respx.mock
+def test_480_mile_trip_is_planned_not_short_circuited(client: Client) -> None:
+    _seed_cities()
+    _add_station(1, 3.0, _along(0.90))  # about mile 432, within range of the destination
+    _mock_line_route(480.0)
+
+    body = _get(client).json()
+
+    assert body["stop_count"] == 1  # feature 002 would have returned no stops up to 500 miles
+
+
+@respx.mock
+def test_480_mile_trip_with_no_station_near_route_returns_422_no_stations_near_route(
+    client: Client,
+) -> None:
+    _seed_cities()
+    _add_station(1, 3.0, (25.77, -80.19))
+    _mock_line_route(480.0)
+
+    response = _get(client)
+
+    assert response.status_code == 422
+    assert response.json()["error"] == "no_stations_near_route"
