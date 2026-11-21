@@ -37,7 +37,7 @@ def route_view(request: HttpRequest) -> JsonResponse:
             "total_miles": result.route.total_miles,
             "geometry": result.route.geometry,
             "stops": result.stops,
-            "total_cost": result.total_cost,
+            "total_cost": float(result.total_cost),
         }
     )
 

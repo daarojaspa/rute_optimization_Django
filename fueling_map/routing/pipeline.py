@@ -4,19 +4,23 @@ Interface: ``plan_route(start, finish, cities, cache, http, planner=None) -> Rou
 Takes the already-built CityIndex and an httpx.Client as plain arguments; no ORM, no Django
 settings (Principle I). Resolves both endpoints (FR-006..FR-009), fetches or reuses a cached
 route (FR-015), and plans its stops: a short trip needs none, a longer one is handed to the
-injected fuel-stop algorithm, not yet wired in (FR-017, FR-018).
+injected fuel-stop algorithm (FR-017, FR-018). A trip counts as short when it fits the usable
+range of a full tank (spec 003 FR-016), not the raw 500 miles feature 002 used.
 """
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Protocol
 
 import httpx
 
+from routing import params
 from routing.city_index import CityIndex
 from routing.errors import CityNotFound, InvalidParameter, PlannerNotAvailable, SameEndpoints
 from routing.normalize import normalize_city_key
 from routing.osrm import Route, fetch_route
+from routing.pricing import ReceiptRow
 
 
 class RouteCache(Protocol):
@@ -38,8 +42,8 @@ class RouteResult:
     start_coord: tuple[float, float]
     finish_coord: tuple[float, float]
     route: Route
-    stops: list[object]
-    total_cost: float
+    stops: list[ReceiptRow]
+    total_cost: Decimal
 
 
 def _parse_endpoint(raw: str) -> tuple[str, str]:
@@ -96,9 +100,9 @@ def _fetch_cached_route(
     return route
 
 
-_SHORT_TRIP_MAX_MILES = 500.0  # full-tank range, 50 gal x 10 mpg (research.md D8)
-
-Planner = Callable[[Route, tuple[float, float], tuple[float, float]], tuple[list[object], float]]
+Planner = Callable[
+    [Route, tuple[float, float], tuple[float, float]], tuple[list[ReceiptRow], Decimal]
+]
 
 
 def _plan_stops(
@@ -106,15 +110,15 @@ def _plan_stops(
     start_coord: tuple[float, float],
     finish_coord: tuple[float, float],
     planner: Planner | None,
-) -> tuple[list[object], float]:
-    """Trips of 500 miles or less need no fill-up (FR-018): a full tank already covers them.
+) -> tuple[list[ReceiptRow], Decimal]:
+    """Trips within the usable range need no fill-up (FR-018, spec 003 FR-016).
 
-    Longer trips hand off geometry, total miles and both coordinates to the fuel-stop
-    algorithm (FR-017); until that feature exists, an explicit PlannerNotAvailable is
-    correct, not a silently wrong empty plan (research.md D8).
+    Longer trips hand off the route and both coordinates to the fuel-stop algorithm
+    (FR-017). Without a planner, an explicit PlannerNotAvailable is correct, not a silently
+    wrong empty plan (research.md D8).
     """
-    if route.total_miles <= _SHORT_TRIP_MAX_MILES:
-        return [], 0.0
+    if route.total_miles <= params.USABLE_RANGE_MI:
+        return [], Decimal("0.00")
     if planner is None:
         raise PlannerNotAvailable()
     return planner(route, start_coord, finish_coord)

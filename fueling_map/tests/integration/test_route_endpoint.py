@@ -16,6 +16,7 @@ from django.db.utils import OperationalError
 from django.test import Client
 from pytest_mock import MockerFixture
 
+from routing import params
 from routing.city_index import reset_city_index
 from stations.models import City
 
@@ -206,11 +207,11 @@ def test_reverse_pair_makes_a_new_osrm_call(client: Client) -> None:
 
 
 @respx.mock
-def test_500_mile_route_returns_empty_stops_and_zero_cost_with_no_planner_call(
+def test_route_at_usable_range_returns_empty_stops_and_zero_cost_with_no_planner_call(
     client: Client,
 ) -> None:
     _seed_cities()
-    _mock_osrm(distance_m=500 * 1609.344)
+    _mock_osrm(distance_m=params.USABLE_RANGE_MI * 1609.344)
 
     response = client.get("/api/route/", {"start": "Dallas, TX", "finish": "Denver, CO"})
 

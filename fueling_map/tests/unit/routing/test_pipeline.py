@@ -5,11 +5,13 @@ behavior is proven in test_osrm.py.
 """
 
 from collections.abc import Iterator
+from decimal import Decimal
 
 import httpx
 import pytest
 from pytest_mock import MockerFixture
 
+from routing import params
 from routing.errors import CityNotFound, InvalidParameter, PlannerNotAvailable, SameEndpoints
 from routing.osrm import Route
 from routing.pipeline import RouteCache, _parse_endpoint, plan_route
@@ -24,7 +26,7 @@ def http() -> Iterator[httpx.Client]:
 
 
 def _stub_route(total_miles: float = 300.0) -> Route:
-    # <=500 miles (_SHORT_TRIP_MAX_MILES) by default, so tests unrelated to US4's threshold
+    # within the usable range by default, so tests unrelated to US4's threshold
     # don't need a planner wired in.
     return Route(geometry=[(32.78, -96.80), (39.74, -104.99)], total_miles=total_miles)
 
@@ -204,35 +206,51 @@ def test_expired_cache_entry_is_refetched(mocker: MockerFixture, http: httpx.Cli
 # --- US4: short trips / planner seam ----------------------------------------------------------
 
 
-def test_route_of_exactly_500_miles_returns_no_stops_and_zero_cost(
+def test_trip_exactly_at_usable_range_needs_no_stop_and_costs_zero(
     mocker: MockerFixture, http: httpx.Client
 ) -> None:
-    mocker.patch("routing.pipeline.fetch_route", return_value=_stub_route(total_miles=500.0))
-
-    result = plan_route("Dallas, TX", "Denver, CO", CITIES, None, http)
-
-    assert result.stops == []
-    assert result.total_cost == 0.0
-
-
-def test_route_over_500_miles_calls_the_injected_planner(
-    mocker: MockerFixture, http: httpx.Client
-) -> None:
-    route = _stub_route(total_miles=500.1)
+    route = _stub_route(total_miles=params.USABLE_RANGE_MI)
     mocker.patch("routing.pipeline.fetch_route", return_value=route)
-    planner = mocker.Mock(return_value=([{"mile": 100}], 42.5))
+    planner = mocker.Mock()
 
     result = plan_route("Dallas, TX", "Denver, CO", CITIES, None, http, planner=planner)
 
-    planner.assert_called_once_with(route, (32.78, -96.80), (39.74, -104.99))
-    assert result.stops == [{"mile": 100}]
-    assert result.total_cost == 42.5
+    assert result.stops == []
+    assert result.total_cost == Decimal("0.00")
+    planner.assert_not_called()
 
 
-def test_route_over_500_miles_without_planner_raises_PlannerNotAvailable(
+def test_trip_longer_than_usable_range_but_under_500_miles_is_planned(
     mocker: MockerFixture, http: httpx.Client
 ) -> None:
-    mocker.patch("routing.pipeline.fetch_route", return_value=_stub_route(total_miles=500.1))
+    # Feature 002 short-circuited up to 500 miles (the full tank, ignoring the reserve).
+    route = _stub_route(total_miles=480.0)
+    mocker.patch("routing.pipeline.fetch_route", return_value=route)
+    planner = mocker.Mock(return_value=([], Decimal("0.00")))
+
+    plan_route("Dallas, TX", "Denver, CO", CITIES, None, http, planner=planner)
+
+    planner.assert_called_once_with(route, (32.78, -96.80), (39.74, -104.99))
+
+
+def test_trip_over_usable_range_uses_the_planners_rows_and_total(
+    mocker: MockerFixture, http: httpx.Client
+) -> None:
+    route = _stub_route(total_miles=800.0)
+    mocker.patch("routing.pipeline.fetch_route", return_value=route)
+    rows = [mocker.Mock()]
+    planner = mocker.Mock(return_value=(rows, Decimal("42.50")))
+
+    result = plan_route("Dallas, TX", "Denver, CO", CITIES, None, http, planner=planner)
+
+    assert result.stops == rows
+    assert result.total_cost == Decimal("42.50")
+
+
+def test_trip_over_usable_range_without_planner_raises_PlannerNotAvailable(
+    mocker: MockerFixture, http: httpx.Client
+) -> None:
+    mocker.patch("routing.pipeline.fetch_route", return_value=_stub_route(total_miles=800.0))
 
     with pytest.raises(PlannerNotAvailable):
         plan_route("Dallas, TX", "Denver, CO", CITIES, None, http)
