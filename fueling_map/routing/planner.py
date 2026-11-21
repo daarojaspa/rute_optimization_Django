@@ -22,9 +22,10 @@ from decimal import Decimal
 from typing import Protocol
 
 from routing import params
-from routing.corridor import Candidate
+from routing.corridor import Candidate, _build_profile, candidates
 from routing.errors import NoStationsNearRoute, StationsDataMissing, TripInfeasible
-from routing.pricing import Purchase
+from routing.osrm import Route
+from routing.pricing import Purchase, ReceiptRow, build_receipt
 from routing.station import Station
 
 _TOLERANCE = 0.001  # absolute tolerance for comparing exact floats (FR-007)
@@ -185,3 +186,23 @@ def _plan(
 def _purchase(at: Candidate, miles: float) -> Purchase:
     """Fuel for `miles` of driving, in gallons, bought at the candidate's station."""
     return Purchase(at.station, at.offset, Decimal(str(miles)) / Decimal(params.MPG))
+
+
+def plan_fuel_stops(
+    route: Route,
+    start_coord: tuple[float, float],
+    finish_coord: tuple[float, float],
+    stations: Sequence[Station],
+) -> tuple[list[ReceiptRow], Decimal]:
+    """The cost-optimal fuel stops for `route` and what they cost: (receipt rows, total).
+
+    Chains the route profile, the candidate stations near the route, the planning walk and the
+    receipt (spec 003 phases 0, 1, 3 and 4). A trip within the usable range returns no rows and
+    a zero total without looking at any station. Raises `RouteTooLong`, `NoStationsNearRoute`
+    or `TripInfeasible` (all 422) when no plan exists. `start_coord` and `finish_coord` complete
+    the orchestrator's planner seam; the route geometry already begins and ends there.
+    """
+    if route.total_miles <= params.USABLE_RANGE_MI + _TOLERANCE:
+        return build_receipt([])
+    near = candidates(_build_profile(route), stations)
+    return build_receipt(_plan(near, route.total_miles))
