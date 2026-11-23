@@ -5,9 +5,9 @@ An API that takes a **start** and a **finish** city in the USA and returns the r
 fuel bill. Latency is a first-class requirement: the expensive work (cleaning, geocoding, indexing)
 happens offline or once per process, never per request.
 
-> **Status: design-complete, implementation not started.** The constitution, architecture, first
-> feature spec and raw data exploration exist. No Django project, routing code or tests exist yet.
-> See [Project status](#project-status).
+> **Status: the API is built and tested locally; it is not deployed.** Features 001 (data
+> pipeline), 002 (route orchestrator) and 003 (fuel-stop planner) are implemented with 200+ tests.
+> Still to do: a live check against OSRM, Docker and CI. See [Project status](#project-status).
 
 ## Vehicle model
 
@@ -25,9 +25,12 @@ Detour miles are covered by the reserve and are excluded from consumption and fr
 
 At each station buy only enough to reach the **nearest cheaper** station within usable range. If none
 is in range, fill the tank and drive to the cheapest reachable station. Ties break by lower route
-mile, then lower detour, then lower OPIS ID (deterministic). If no station is within range the
-request fails with **HTTP 422** and a machine-readable reason. The planner is to be validated against
-exhaustive search on small random instances. Full rules: [constitution](fueling_map/.specify/memory/constitution.md).
+mile, then lower detour, then lower OPIS ID (deterministic). The final stop is the cheapest station
+within range of the destination; the tank is filled and charged there. If no plan exists the request
+fails with **HTTP 422** and a machine-readable reason (`route_too_long`, `no_stations_near_route`,
+`trip_infeasible`). The planner is checked against an exhaustive search on 1,500 random small trips.
+Full rules: [constitution](fueling_map/.specify/memory/constitution.md); why the code is shaped this
+way: [decision log](fueling_map/specs/003-fuel-stop-planner/decision-log.md).
 
 ## Architecture (C4)
 
@@ -41,12 +44,12 @@ C4Context
     title Spotter — System Context
 
     Person(driver, "Client / Driver", "Requests a route between two US cities (Postman, Leaflet page)")
-    System(spotter, "Spotter API", "Returns route map, optimal fuel stops, fuel and cost per stop, total cost. ⬜ NOT BUILT")
+    System(spotter, "Spotter API", "Returns route map, optimal fuel stops, fuel and cost per stop, total cost. 🟩 BUILT (not deployed)")
     System_Ext(osrm, "OSRM Public API", "Free routing service: route geometry and distance. 1 call per request, 3 max")
     SystemDb_Ext(fuelcsv, "Fuel prices CSV", "8,151 truckstop rows (OPIS ID, name, city, state, price). 🟩 PROVIDED")
     SystemDb_Ext(citiescsv, "us_cities.csv", "29,880 US cities with lat/lon. 🟩 PROVIDED")
 
-    Rel(driver, spotter, "GET route?start=&end=", "HTTPS / JSON")
+    Rel(driver, spotter, "GET /api/route/?start=&finish=", "HTTPS / JSON")
     Rel(spotter, osrm, "Fetches route geometry", "HTTPS / httpx")
     Rel(fuelcsv, spotter, "Loaded offline (build_data)")
     Rel(citiescsv, spotter, "Loaded offline (build_data)")
@@ -65,12 +68,12 @@ C4Container
     Person(driver, "Client", "Postman / optional static Leaflet page")
 
     System_Boundary(spotter, "Spotter (Django + uvicorn, Docker)") {
-        Container(api, "API layer", "Django view + serializers", "Thin: parse → call pipeline → serialize. ~30 lines max. ⬜ PLANNED")
-        Container(routing, "Routing core", "Plain Python, zero Django imports", "OSRM client, corridor filter, planner, pricing, pipeline orchestrator. ⬜ PLANNED")
-        Container(indexes, "In-memory indexes", "dict + numpy + KD-tree", "CityIndex (city,state)→coords; StationIndex (arrays + KD-tree). Built once per process. ⬜ PLANNED")
-        Container(build, "build_data command", "Django management command (stations app)", "Offline: clean, dedupe, geocode by city, quality gate, write SQLite. 🟨 SPECIFIED (spec.md)")
-        ContainerDb(stationsdb, "stations_locations", "SQLite", "opis_id, name, address, city, state, latitude, longitude, retail_price. 🟨 SPECIFIED")
-        ContainerDb(citiesdb, "cities DB", "SQLite", "Deduplicated cities with coordinates. 🟨 SPECIFIED")
+        Container(api, "API layer", "Django view (api/views.py)", "Thin: parse → call pipeline → serialize. 🟩 BUILT")
+        Container(routing, "Routing core", "Plain Python, zero Django imports", "OSRM client, corridor filter, planner, pricing, pipeline orchestrator. 🟩 BUILT")
+        Container(indexes, "In-memory indexes", "dict + tuple (standard library only)", "CityIndex (city,state)→coords; the station tuple. Built once per process. 🟩 BUILT")
+        Container(build, "build_data command", "Django management command (stations app)", "Offline: clean, dedupe, geocode by city, quality gate, write SQLite. 🟩 BUILT")
+        ContainerDb(stationsdb, "stations_locations", "SQLite", "opis_id, name, address, city, state, latitude, longitude, retail_price. 🟩 BUILT")
+        ContainerDb(citiesdb, "cities DB", "SQLite", "Deduplicated cities with coordinates. 🟩 BUILT")
     }
 
     System_Ext(osrm, "OSRM API", "Route geometry")
@@ -104,17 +107,17 @@ Request flow: `views → pipeline → (city lookup) → osrm ‖ prefilter → c
 C4Component
     title Spotter — Routing core components (routing/)
 
-    Container(api, "API layer", "views.py + serializers.py", "Parse → pipeline → serialize")
+    Container(api, "API layer", "views.py", "Parse → pipeline → serialize")
     Container(indexes, "Indexes", "CityIndex / StationIndex", "In-memory, built once")
     System_Ext(osrm, "OSRM API", "Route geometry")
 
     Container_Boundary(routing, "routing/ (pure Python, no ORM)") {
-        Component(pipeline, "pipeline.py", "Orchestrator", "Resolves cities, runs 2→3→4→5→6, returns a dataclass. ⬜ PLANNED")
-        Component(osrmc, "osrm.py", "httpx client", "Single call: geometry + distance. Mocked with respx in tests. ⬜ PLANNED")
-        Component(prefilter, "prefilter", "Bounding filter", "Drops stations obviously off route (NY→NH needs no Texas stop). ⬜ PLANNED")
-        Component(corridor, "corridor.py", "Projection", "Per station: nearest route mile, offset, detour length; keeps those within the offset corridor. ⬜ PLANNED")
-        Component(planner, "planner.py", "Look-ahead greedy", "Chooses stops and fuel per stop; 422 on infeasible. Design draft only in v1.py. 🟨 DRAFT")
-        Component(pricing, "pricing.py", "Cost calculation", "gallons × price per stop, total bill; rounds only at serialization. ⬜ PLANNED")
+        Component(pipeline, "pipeline.py", "Orchestrator", "Resolves cities, fetches or reuses the route, plans stops, returns a dataclass. 🟩 BUILT")
+        Component(osrmc, "osrm.py", "httpx client", "Single call: geometry + distance. Mocked with respx in tests. 🟩 BUILT")
+        Component(prefilter, "search boxes", "Bounding filter (in corridor.py)", "Overlapping boxes drop stations obviously off route (NY→NH needs no Texas stop). 🟩 BUILT")
+        Component(corridor, "corridor.py", "Projection", "Per station: nearest route mile (offset) and sideways detour; keeps those within 6.875 mi. 🟩 BUILT")
+        Component(planner, "planner.py", "Look-ahead greedy", "Chooses stops and fuel per stop; 422 on infeasible. Checked against an exhaustive search. 🟩 BUILT")
+        Component(pricing, "pricing.py", "Cost calculation", "gallons × price per stop in exact Decimal; total is the sum of displayed rows. 🟩 BUILT")
     }
 
     Rel(api, pipeline, "start, end, station arrays")
@@ -139,30 +142,22 @@ C4Component
 
 | Area | State | Where |
 |---|---|---|
-| Constitution v1.0.0 (principles, correctness rules, stack, governance) | ✅ Done | [`fueling_map/.specify/memory/constitution.md`](fueling_map/.specify/memory/constitution.md), draft in `drafts/constitution.md` |
-| Architecture and data flow | ✅ Done | [`ARCHITECTURE.md`](ARCHITECTURE.md) |
-| Agent safety rules and human gates | ✅ Done | [`CLAUDE.md`](CLAUDE.md) |
-| Spec Kit scaffolding (skills, templates) | ✅ Done | `.claude/skills/`, `fueling_map/.specify/` |
-| Raw data exploration | ✅ Done | `exploration.ipynb` |
-| Feature 001 spec: `build_data` pipeline (4 user stories, 17 requirements, clarified) | ✅ Spec written | [`fueling_map/specs/001-build-data-pipeline/spec.md`](fueling_map/specs/001-build-data-pipeline/spec.md) |
-| Feature 001 plan | 🟡 Unfilled template | `.../plan.md` |
-| Feature 001 tasks | ❌ Not generated | run `/speckit-tasks` |
-| Django project (`config/`, `stations/`, `api/`) | ❌ Not started | no code yet |
-| `build_data` command and SQLite tables | ❌ Not started | |
-| Routing core: OSRM client, corridor, planner, pricing, pipeline | ❌ Not started | greedy sketch in `v1.py` is non-runnable pseudocode |
-| CityIndex / StationIndex | ❌ Not started | |
-| API endpoint and serializers | ❌ Not started | |
-| Tests (pytest, respx, brute-force planner check), ruff, mypy | ❌ Not started | |
-| CI (GitHub Actions), Docker, Sentry | ❌ Not started | |
+| Constitution v3.0.1, architecture, agent safety rules | ✅ Done | [`constitution.md`](fueling_map/.specify/memory/constitution.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), [`CLAUDE.md`](CLAUDE.md) |
+| Feature 001: `build_data` command and the two SQLite databases | ✅ Built, tested | `specs/001-build-data-pipeline/` |
+| Feature 002: route endpoint, OSRM client, cities index, 24 h route cache, error responses | ✅ Built, tested | `specs/002-route-orchestrator/` |
+| Feature 003: route profile, search boxes, candidate stations, fuel-stop planner, receipt | ✅ Built, tested (exhaustive-search check, speed check) | `specs/003-fuel-stop-planner/` |
+| Live check against the real OSRM service | 🟡 Human-run, not done yet | `specs/003-fuel-stop-planner/quickstart.md` section 2 |
+| Docker | ❌ Not started | |
+| CI (GitHub Actions: ruff, mypy, pytest) | ❌ Not started | |
+| Sentry | ❌ Not started | |
 | Leaflet map page | ❌ Optional | |
 | Postman check and demo video | ❌ Not started | |
 
 ### Suggested next steps
 
-1. Fill `plan.md` for feature 001 (`/speckit-plan`), then `/speckit-tasks`.
-2. Implement `build_data` in PRs of at most 300 lines.
-3. Build the pure routing core against in-memory arrays (no DB needed to test it).
-4. Wire the thin API view, then Docker and CI.
+1. Run the live check (quickstart section 2) and review the output.
+2. Merge the feature branches after human review (every push and merge is approved by the human).
+3. Add a Dockerfile and a GitHub Actions workflow that runs ruff, mypy and pytest.
 
 ## Known limitations
 
@@ -172,11 +167,11 @@ C4Component
   quotes**.
 - Names must come from `us_cities.csv`; no fuzzy matching (a misspelled city is reported in
   `unmatched.csv`). Cities in the 50 states plus DC only.
-- Open items: exact terminal-leg billing (`TODO(TERMINAL_LEG)` in the constitution) and the CI config.
+- Open items: the CI config (`TODO(CI_CONFIG)` in the constitution).
 
 ## Planned stack
 
-Django (latest) · uv · uvicorn · httpx · SQLite · pytest, pytest-mock, respx · ruff, mypy · Docker · Sentry · GitHub Actions. OSRM supplies route geometry
+Django (latest) · uv · uvicorn · httpx · SQLite · pytest, pytest-mock, respx · ruff, mypy · Docker · Sentry · GitHub Actions (the last three are not set up yet). The routing core uses only the standard library. OSRM supplies route geometry
 ([docs](https://project-osrm.org/docs/v5.24.0/api/#route-service)). No auth (MVP).
 
 ## Data

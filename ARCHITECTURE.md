@@ -23,9 +23,9 @@ The orchestrator fires the process:
 note : cached view means
 for cities it's a coordinate lookup
 CityIndex (dict keyed by (city, state));
- for stations it's a numpy array plus a spatial index:  StationIndex (arrays + KD-tree), 
- both built once per process from the DB. 
-
+for stations it's an immutable tuple of `Station` values, built once per process from the DB
+(`get_stations`). Both are standard library only; no numpy or KD-tree was needed. Candidate
+stations are found with overlapping search boxes, then projected onto the route.
 
 4. That list, carrying price, mile and distance-to-route attributes, is the input
    to the route-calculation module: the algorithm that selects the best prices
@@ -35,19 +35,23 @@ CityIndex (dict keyed by (city, state));
    for each stop, the state, city, mile and any other meaningful information,
    plus the price and the fuel added.
 
-Proposed folder structure:
+Folder structure as built:
 
     config/            settings, urls
-    stations/          Django app — data only
-      models.py        Station, City
-      management/commands/load_stations.py   ← module 1, runs offline
-    routing/           plain Python, zero Django imports
-      osrm.py          ← module 2 (HTTP client only)
-      corridor.py      ← modules 3 + 4
-      planner.py       ← module 5
-      pricing.py       ← module 6
-      pipeline.py      ← orchestrator: calls 2→3→4→5→6, returns a dataclass
+    stations/          Django app: models, db router, build_data command (offline)
+    routing/           plain Python, zero Django imports (a test enforces it)
+      osrm.py          OSRM client (HTTP only)
+      city_index.py    once-per-process city lookup
+      normalize.py     city-name normalizer shared with build_data
+      params.py        trip constants and the derived reserve and usable range
+      station.py       the Station value (a leaf module: imports nothing from routing/)
+      corridor.py      route profile, search boxes, candidate stations (offset, detour)
+      planner.py       plan_fuel_stops(); the buying walk; strategy interface; station cache
+      pricing.py       Decimal receipt rows and total
+      pipeline.py      orchestrator: resolve cities, fetch or reuse route, plan, return a dataclass
+      errors.py        domain errors, each carrying its HTTP status and code
     api/
-      views.py         ← module 7, thin: parse → call pipeline → serialize
-      serializers.py
+      views.py         thin: parse -> plan_route -> serialize
+      repo.py          the only ORM reads (cities, stations)
 
+Why the planner is shaped this way: `fueling_map/specs/003-fuel-stop-planner/decision-log.md`.
