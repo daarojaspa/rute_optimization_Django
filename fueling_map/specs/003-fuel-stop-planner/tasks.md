@@ -133,7 +133,7 @@ description: "Task list for the fuel-stop planner"
 - [ ] T030 [P] Update `README.md` and `ARCHITECTURE.md` with the planner flow and the module layout actually built, and replace the 500-mile short-trip wording with the usable range in `specs/002-route-orchestrator/spec.md` and its `contracts/` (T028 changes the threshold)
 - [ ] T031 [P] Ensure `ruff check`, `ruff format --check` and `mypy` are green over `routing/`, `api/`, `tests/`
 - [ ] T032 Run quickstart section 1, then section 2 manually against live OSRM (human-run, per feature 002 practice)
-- [ ] T033 Terminal-leg reading is human-confirmed (2026-10-07); remove TODO(TERMINAL_LEG) from the constitution's Sync Impact Report by a PATCH amendment (v3.0.1) once the human approves
+- [X] T033 Terminal-leg reading is human-confirmed (2026-10-07); remove TODO(TERMINAL_LEG) from the constitution's Sync Impact Report by a PATCH amendment (v3.0.1) once the human approves
 
 ---
 

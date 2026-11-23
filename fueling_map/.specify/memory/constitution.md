@@ -1,6 +1,13 @@
 <!--
 Sync Impact Report
-Version change: 2.0.0 → 3.0.0
+Version change: 3.0.0 → 3.0.1 (PATCH: clarification only, no rule changes)
+Resolved TODOs (this amendment):
+  - TODO(TERMINAL_LEG): resolved. The human confirmed on 2026-10-07 that at the final stop the
+    vehicle refuels the tank and that fuel is charged, exactly as Principle II already states
+    (recorded in specs/003-fuel-stop-planner/spec.md, Clarifications). The wording of the rule
+    is unchanged; only the pointer to this TODO is removed. How the final stop is chosen is
+    defined in that spec, not here.
+Previous amendment (3.0.0):
 Modified principles: Principle II, "Reserve and range" — the reserve is no longer computed per
   station from its detour distance. It is now a single fixed value derived from the search
   corridor: half the search-box width (6.875 mi with today's parameters, never hard-coded; it
@@ -19,10 +26,7 @@ Resolved TODOs:
     specs/002-route-orchestrator/analysis report answers.md, item F1). The cap binds commits;
     CLAUDE.md's "one logical change per PR" and this constitution's commit-level cap no longer
     describe the same unit, so there is no remaining conflict.
-Open follow-up TODOs (unchanged):
-  - TODO(TERMINAL_LEG): the source text for the terminal-leg rule was ambiguous ("buys enough
-    fuel to fuel the tank, fuel in the tank is fuel charged"). Recorded conservatively in
-    Principle II; the human must confirm exact billing at the destination.
+Open follow-up TODOs:
   - TODO(CI_CONFIG): no GitHub Actions workflow exists yet; Principle V and Development
     Workflow bind once it is created.
 Sources: user-supplied constitution draft (2026-09-26), CLAUDE.md, ARCHITECTURE.md; amendment
@@ -73,8 +77,7 @@ matters when tuning a greedy algorithm. See `ARCHITECTURE.md`.
 - **Nearest cheaper, not cheapest.** The look-ahead target is the first station in range
   priced below the current one, never a cheaper one further along.
 - **Origin tank state.** The vehicle departs with a full tank; that fuel is not in the bill.
-- **Terminal leg.** At the final stop the vehicle refuels the tank and that fuel is charged
-  (see TODO(TERMINAL_LEG) in the Sync Impact Report).
+- **Terminal leg.** At the final stop the vehicle refuels the tank and that fuel is charged.
 - **Range boundary.** A station at exactly `usable_range` miles is reachable (`<=`).
 - **Determinism.** Equal prices are broken by lower route mile, then lower detour, then lower
   OPIS ID. Identical input MUST yield identical output.
@@ -164,4 +167,4 @@ verify compliance; violations are fixed or explicitly justified and approved by 
 Complexity beyond the simplest viable design MUST be justified in the plan. `CLAUDE.md` is the
 runtime guidance file and MUST NOT contradict this document.
 
-**Version**: 3.0.0 | **Ratified**: 2026-09-26 | **Last Amended**: 2026-10-07
+**Version**: 3.0.1 | **Ratified**: 2026-09-26 | **Last Amended**: 2026-11-23
